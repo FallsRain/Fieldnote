@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>{{title}} · Fieldnote</title>
+<style>
+:root{--paper:#fcfbf7;--ink:#192e31;--muted:#647471;--line:#daddd4;--green:#006b61;--serif:Georgia,"Noto Serif SC","Songti SC",SimSun,serif;--sans:system-ui,"Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px var(--sans)}button,input{font:inherit;color:inherit}
+button,a,summary{cursor:pointer}a{color:var(--green);text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:4px}
+button{background:none;border:0;padding:7px 10px;border-radius:6px}button:hover,summary:hover{color:var(--green);background:#e6efe9}
+header{position:sticky;top:0;z-index:3;background:var(--paper);border-bottom:1px solid var(--line)}
+.bar,.layout{max-width:1260px;margin:auto;padding:0 44px;display:flex;align-items:center}
+.bar{height:66px;gap:16px;font-size:14px}
+.logo{font:bold 25px Georgia;letter-spacing:-1px;display:flex;align-items:center;gap:9px;color:var(--ink);margin-right:auto}
+.logo:hover{text-decoration:none}.logo svg{color:var(--green)}
+#progress{position:absolute;bottom:-1px;left:0;background:#188678;height:2px}
+.bar a:not(.logo){padding:7px 14px;border:1px solid #bbcfc7;border-radius:6px}
+.layout{display:grid;grid-template-columns:250px minmax(0,810px);gap:clamp(32px,6vw,88px);align-items:start}
+aside{position:sticky;top:93px;max-height:calc(100vh - 110px);overflow:auto;scrollbar-width:thin;padding-right:10px}
+.cap,.meta,.kicker{font:600 12px/1.6 var(--sans);letter-spacing:1.5px;color:var(--muted)}
+.cap{margin:8px 0 16px 12px;display:flex;justify-content:space-between}
+nav a{display:flex;align-items:center;gap:11px;padding:9px 12px;font-size:14px;line-height:1.5;border-radius:5px;color:#526562}
+nav a span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}nav b{font:12px monospace;color:#84958f}
+nav .current,nav a:hover{background:#e3eee8;color:#005c51;text-decoration:none}nav .current b{color:var(--green)}
+nav a:last-child{margin-top:14px;border-top:1px solid var(--line);border-radius:0;padding-top:15px}
+main{min-width:0;padding-bottom:100px}
+.hero{position:relative;isolation:isolate;overflow:hidden;padding:54px 0 36px;border-bottom:2px solid var(--ink)}
+.kicker{color:var(--green);letter-spacing:2px;display:flex;gap:10px;align-items:center}
+.kicker:before{content:"";width:25px;height:2px;background:currentColor}
+h1{font:700 clamp(33px,3.25vw,48px)/1.36 var(--serif);max-width:16em;margin:21px 0 24px;text-wrap:balance}
+h1 span{display:block;font-size:.64em;color:#43645f;letter-spacing:.06em;margin-top:10px}.stats{display:flex;gap:24px;color:var(--muted);font-size:14px}.stats b{font:600 19px Georgia;color:var(--ink);margin-right:5px}
+#wave{position:absolute;right:-70px;bottom:-44px;width:360px;height:240px;z-index:-1;opacity:.33;color:#369083}
+article{font:17px/2.02 var(--sans);overflow-wrap:anywhere}p{margin:1em 0}strong{color:#143e38}
+h2,li[id]{scroll-margin-top:86px}h2{display:flex;align-items:baseline;gap:14px;font:700 27px/1.55 var(--serif);margin:2.1em 0 .85em}
+article h2:first-child{margin-top:1.4em}h2:before{content:attr(data-no);font:italic 24px Georgia;color:var(--green)}
+h3{font-size:19px;line-height:1.5;margin:1.8em 0 .5em}hr{border:none;border-top:1px solid var(--line);margin:2.5em 0 -1em}
+.cite{font:500 .91em/1.55 var(--sans);color:var(--green);margin:0 .12em}
+.cite small{font:500 .85em/1.55 var(--sans);letter-spacing:0;color:#29665e;margin-left:3px;background:#e8f1eb;border-radius:4px;padding:2px 5px;box-decoration-break:clone}
+.cite:hover small{color:white;background:var(--green)}
+#detail blockquote,.math.block{margin:1.3em 0;padding:14px 22px;border-left:3px solid var(--green);background:#f0f3ed;overflow:auto}
+math{font-size:1.12em}pre,table{display:block;max-width:100%;overflow:auto}table{border-collapse:collapse;font-size:.9em}td,th{border:1px solid var(--line);padding:8px}th{background:#eff3ed}
+#library{border-top:2px solid var(--ink);margin-top:60px}#library h2{margin-top:1.2em}
+input{width:100%;padding:13px 16px;background:white;border:1px solid #c4cec7;border-radius:6px}
+ol#refs{padding:0;list-style:none}#refs li{padding:24px 0;border-bottom:1px solid var(--line)}
+.meta{letter-spacing:.5px;color:var(--green)}#refs h3,dialog h3{margin:10px 0;font:600 21px/1.4 Georgia,var(--serif)}
+.links{display:flex;gap:18px;font-size:14px;padding:4px 0}details{margin-top:14px}summary{font-size:14px;color:var(--muted)}
+details p{font:17px/1.7 Georgia,var(--serif);overflow-wrap:anywhere}
+dialog{background:var(--paper);color:var(--ink);width:min(630px,94vw);border:0;border-radius:12px;box-shadow:0 20px 80px #08252033;padding:30px;max-height:84vh}
+dialog::backdrop{background:#11272966}dialog button{float:right;font-size:22px;line-height:1;padding:3px 8px}
+#menu{display:none}#back{display:block;margin-top:20px}
+@media(max-width:900px){
+.bar,.layout{padding:0 22px}.layout{display:block;max-width:780px}.bar{height:56px;gap:6px}.logo{font-size:21px}
+#menu{display:block}aside{display:none;position:fixed;inset:56px auto 0 0;background:var(--paper);width:min(380px,95vw);max-height:none;z-index:2;padding:16px;box-shadow:8px 15px 30px #15352d26}aside.open{display:block}nav a span{white-space:normal}
+.hero{padding:36px 0 24px}#wave{opacity:.17}article{font-size:16px}h2{font-size:23px}h1{font-size:clamp(24px,7.5vw,32px)}
+}
+@media(max-width:520px){.bar{padding:0 13px}.bar a:not(.logo){padding:6px 8px}#print{display:none}dialog{padding:20px}}
+@media print{header,aside,dialog,#wave,input,summary,#back,.links{display:none!important}body{background:white}.layout{display:block;padding:0}article{font-size:11pt;line-height:1.65}.hero{padding-top:0}h2,h3{break-after:avoid}#refs li{break-inside:avoid}#refs li[hidden]{display:block}details{display:none}.cite small{background:none}}
+.pinpoint{font-size:.74em;vertical-align:super;line-height:0;white-space:nowrap}
+.show-refs{font:500 13px var(--sans);padding:3px 8px;margin:0 4px;color:var(--green);background:#e8f1eb}
+[data-bundle]:not([hidden]){display:block;padding:10px 14px;border-left:2px solid var(--green);font-size:15px}
+@media print{.show-refs{display:none}[data-bundle][hidden]{display:inline}}
+#detail [data-passage]{margin-top:20px}
+#detail blockquote{margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere;font:16px/1.65 Georgia,serif}
+article h4{font-size:18px;margin:1.5em 0 .5em}
+</style>
+</head>
+<body id="top">
+<header><div class="bar">
+<a class="logo" href="#top"><svg width="28" height="30" viewBox="0 0 30 30" fill="none" aria-hidden="true"><path d="M2 3h10l3 3 3-3h10v21H18l-3 3-3-3H2z" stroke="currentColor" stroke-width="2"/><path d="M15 6v20M5 9h7M5 13h7M18 9h7M18 13h7M18 17h5" stroke="currentColor" stroke-width="1.7"/></svg>Fieldnote</a>
+<button id="menu" aria-expanded="false">目录</button><button id="print">打印 / PDF</button><a href="#library">文献索引 · {{count}}</a>
+</div><div id="progress"></div></header>
+<div class="layout">
+<aside><div class="cap">阅读目录<span>CONTENTS</span></div><nav>{{nav}}<a href="#library"><b>↗</b>参考文献</a></nav></aside>
+<main>
+<div class="hero"><div class="kicker">学术调研　/　RESEARCH NOTES</div>
+<h1>{{heading}}</h1><div class="stats"><span><b>{{sections}}</b> 个章节</span><span><b>{{count}}</b> 篇参考文献</span></div>
+<svg id="wave" viewBox="0 0 360 240" fill="none" stroke="currentColor" aria-hidden="true"></svg></div>
+<article>{{article}}</article>
+<section id="library"><h2 data-no="§">参考文献</h2><input type="search" placeholder="搜索论文标题、发表场合或年份" aria-label="搜索参考文献"><ol id="refs">{{refs}}</ol><p id="empty" hidden>没有匹配的文献</p></section>
+</main></div>
+<dialog aria-label="论文详情"><button aria-label="关闭">×</button><div id="detail"></div><a id="back">在文献索引中查看 ↓</a></dialog>
+<script>
+const one=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
+for(let n=0;n<27;n++){
+ const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+ path.setAttribute('d','M0 '+(226+n*2)+' C130 '+(225-n*4)+' 130 '+(65+n*6)+' 220 '+(105+n*4)+' S320 '+(5+n*6)+' 385 25');
+ one('#wave').append(path)
+}
+const menu=one('#menu'),side=one('aside'),dlg=one('dialog'),query=one('input');
+function toggle(open){side.classList.toggle('open',open);menu.setAttribute('aria-expanded',String(open))}
+menu.onclick=()=>toggle(!side.classList.contains('open'));
+one('#print').onclick=()=>window.print();
+document.addEventListener('keydown',e=>{if(e.key==='Escape')toggle(false)});
+const papers=all('#refs li');
+for(const btn of all('.show-refs')){
+ const label=btn.textContent;
+ btn.onclick=()=>{const group=btn.nextElementSibling;group.hidden=!group.hidden;
+ btn.setAttribute('aria-expanded',String(!group.hidden));btn.textContent=group.hidden?label:'收起依据'}
+}
+function filter(){let q=query.value.trim().toLowerCase();papers.forEach(p=>p.hidden=!(p.querySelector('h3').textContent+' '+p.querySelector('.meta').textContent).toLowerCase().includes(q));one('#empty').hidden=papers.some(p=>!p.hidden)}
+query.oninput=filter;
+document.addEventListener('click',e=>{
+ if(!menu.contains(e.target))toggle(false);
+ let a=e.target.closest('a');if(!a)return;
+ if(a.classList.contains('cite')){
+  const item=document.getElementById(a.hash.slice(1));if(!item)return;
+  e.preventDefault();const box=one('#detail');box.replaceChildren(...[...item.children].map(c=>c.cloneNode(true)));
+  const source=a.dataset.source;
+  const hit=source && box.querySelector('[data-passage="'+source+'"]');
+  if(hit)hit.hidden=false;
+  if(source==='0')box.querySelector('summary').textContent='本处依据 · 论文摘要';
+  box.querySelector('details').open=!hit;one('#back').href=a.hash;dlg.showModal();dlg.scrollTop=0;
+ }else if(a.hash==='#library'||a.id==='back'){query.value='';filter();dlg.close()}
+});
+dlg.querySelector('button').onclick=()=>dlg.close();
+dlg.onclick=e=>{if(e.target===dlg)dlg.close()};
+const nav=all('nav a'),sections=nav.map(a=>document.getElementById(a.hash.slice(1)));
+function scrollPage(){
+ const max=document.documentElement.scrollHeight-innerHeight;
+ one('#progress').style.width=(max>0?scrollY/max*100:100)+'%';
+ const current=Math.max(0,sections.findLastIndex(h=>h.getBoundingClientRect().top<=130));
+ nav.forEach((a,i)=>a.classList.toggle('current',i===current))
+}
+addEventListener('scroll',scrollPage,{passive:true});scrollPage();
+</script></body></html>

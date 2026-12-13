@@ -1,0 +1,299 @@
+"""Scholarly search and citation traversal. IDs remain stable for a project."""
+
+import json
+import re
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from urllib.parse import quote
+
+import requests
+
+S2 = "https://api.semanticscholar.org/graph/v1/paper/"
+FIELDS = "title,year,venue,citationCount,externalIds,abstract"
+AGENT = "Fieldnote/1.0 (personal academic research)"
+
+
+def clean(s):
+    return " ".join((s or "").split())
+
+
+def get(url, **params):
+    r = requests.get(url, params=params, timeout=(5, 22), headers={"User-Agent": AGENT})
+    r.raise_for_status()
+    return r
+
+
+def save(path, obj):
+    temp = path.with_suffix(path.suffix + ".tmp")
+    temp.write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding="utf8")
+    temp.replace(path)
+
+
+def parse_s2(p):
+    ids = p.get("externalIds") or {}
+    return dict(
+        title=clean(p.get("title")),
+        year=p.get("year"),
+        venue=p.get("venue") or "",
+        citations=p.get("citationCount"),
+        abstract=clean(p.get("abstract")),
+        s2=p.get("paperId"),
+        doi=ids.get("DOI"),
+        arxiv=ids.get("ArXiv"),
+        dblp=ids.get("DBLP"),
+    )
+
+
+def parse_arxiv(text):
+    for p in ET.fromstring(text).findall("{*}entry"):
+        ax = p.findtext("{*}id").split("/")[-1]
+        if not re.fullmatch(r"\d{4}\.\d{4,5}(v\d+)?", ax):
+            continue
+        yield dict(
+            title=clean(p.findtext("{*}title")),
+            arxiv=re.sub("v[0-9]+$", "", ax),
+            year=int(p.findtext("{*}published")[:4]),
+            abstract=clean(p.findtext("{*}summary")),
+            doi=p.findtext("{*}doi"),
+            venue=clean(p.findtext("{*}journal_ref")) or "arXiv",
+        )
+
+
+def link(p):
+    if p.get("doi"):
+        return "https://doi.org/" + quote(p["doi"], safe="/.:_-")
+    if p.get("arxiv"):
+        return "https://arxiv.org/abs/" + p["arxiv"]
+    if p.get("s2"):
+        return "https://www.semanticscholar.org/paper/" + p["s2"]
+    return p.get("url", "")
+
+
+def source_id(p):
+    if not any(p.get(k) for k in ("s2", "arxiv", "doi")):
+        raise ValueError("No citation graph identifier")
+    return p.get("s2") or ("ARXIV:" + p["arxiv"] if p.get("arxiv") else "DOI:" + p["doi"])
+
+
+def identities(p):
+    for k in ("s2", "doi", "arxiv"):
+        if p.get(k):
+            value = p[k].strip().lower()
+            if k == "doi":
+                value = re.sub(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", "", value)
+                if value.startswith("10.48550/arxiv."):
+                    yield ("arxiv", re.sub(r"v\d+$", "", value.split(".", 2)[-1]))
+            if k == "arxiv":
+                value = re.sub(r"v\d+$", "", value)
+            yield (k, value)
+    yield ("title", clean(p["title"]).casefold(), p.get("year"))
+
+
+class Library:
+    def __init__(self, folder):
+        self.root = Path(folder)
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.path = self.root / "papers.json"
+        self.papers = json.loads(self.path.read_bytes()) if self.path.exists() else {}
+        self.index = {identity: k for k, p in self.papers.items() for identity in identities(p)}
+        self.edges = set()
+        self.edgefile = self.root / "citations.json"
+        if self.edgefile.exists():
+            self.edges.update(map(tuple, json.loads(self.edgefile.read_bytes())))
+        self.last = {}
+        self.pages = {}
+
+    def add(self, records):
+        ids = []
+        for item in records:
+            if not item.get("title") or not link(item):
+                continue
+            keys = list(identities(item))
+            k = next((self.index[x] for x in keys if x in self.index), None)
+            if not k:
+                k = str(len(self.papers) + 1)
+            p = self.papers.setdefault(k, {})
+            if item.get("doi") and (p.get("doi") or "").lower().startswith("10.48550/arxiv."):
+                p["doi"] = item["doi"]
+            for name, value in item.items():
+                if value is not None and (not p.get(name) or (name == "venue" and p[name] == "arXiv")):
+                    p[name] = value
+            for key in keys:
+                self.index[key] = k
+            ids.append(k)
+        save(self.path, self.papers)
+        return list(dict.fromkeys(ids))
+
+    def view(self, ids):
+        return [
+            [k, p["title"], p.get("year"), p.get("venue"), p.get("citations")]
+            for k in ids
+            for p in [self.papers[k]]
+        ]
+
+    def pause(self, key):
+        time.sleep(max(0, self.last.get(key, 0) + (3.1 if key == "arxiv" else 1.1) - time.monotonic()))
+        self.last[key] = time.monotonic()
+
+    def search(self, query, source="scholar", year="", order="cited", offset=0, limit=20, venue=""):
+        offset = max(0, int(offset))
+        limit = min(100, max(1, int(limit)))
+        key = (source, query, str(year), order, venue)
+        if source in ("acl", "cvf", "pmlr"):
+            from .archives import search
+
+            return self.view(self.add(search(source, venue, query, offset, limit)))
+        if source == "local":
+            from .analysis import similar
+
+            return self.view(similar(self, query)[offset : offset + limit])
+        if source == "scholar":
+            if key not in self.pages:
+                self.pages[key] = ([], None)
+            ids, token = self.pages[key]
+            if not ids or (token and len(ids) < offset + limit):
+                self.pause(source)
+                args = dict(
+                    query=query,
+                    fields=FIELDS,
+                    year=year or None,
+                    venue=venue or None,
+                    token=token,
+                    sort={"cited": "citationCount:desc", "recent": "publicationDate:desc"}.get(order),
+                )
+                result = get(S2 + "search/bulk", **args).json()
+                ids += self.add(parse_s2(p) for p in result.get("data", []))
+                self.pages[key] = (ids, result.get("token"))
+            return self.view(ids[offset : offset + limit])
+        if source == "hf":
+            r = get("https://huggingface.co/api/papers/search", q=query, limit=offset + limit).json()
+            return self.view(
+                self.add(
+                    dict(
+                        title=p["title"],
+                        arxiv=p["id"],
+                        year=int(p["publishedAt"][:4]),
+                        abstract=p.get("summary"),
+                        venue="arXiv",
+                    )
+                    for item in r[offset:]
+                    for p in [item["paper"]]
+                    if not year or p["publishedAt"][:4] >= str(year)[:4]
+                )
+            )
+        if source == "crossref":
+            args = {"query.title": query, "rows": limit, "offset": offset}
+            if year:
+                args["filter"] = "from-pub-date:" + str(year)[:4]
+            if venue:
+                args["query.container-title"] = venue
+            results = get("https://api.crossref.org/works", **args).json()["message"]["items"]
+            return self.view(
+                self.add(
+                    dict(
+                        title=p["title"][0],
+                        doi=p["DOI"],
+                        venue=(p.get("container-title") or [""])[0],
+                        year=p["published"]["date-parts"][0][0],
+                        abstract=clean(re.sub("<[^>]+>", " ", p.get("abstract", ""))),
+                        citations=p.get("is-referenced-by-count"),
+                    )
+                    for p in results
+                    if p.get("title") and p.get("published")
+                )
+            )
+        if source == "arxiv":
+            self.pause(source)
+            q = 'all:"' + query.replace('"', "") + '"'
+            if year:
+                y = str(year).split("-")
+                q += f" AND submittedDate:[{y[0]}01010000 TO {y[-1] or '2099'}12312359]"
+            r = get(
+                "https://export.arxiv.org/api/query",
+                search_query=q,
+                start=offset,
+                max_results=limit,
+                sortBy="submittedDate" if order == "recent" else "relevance",
+                sortOrder="descending",
+            )
+            return self.view(self.add(parse_arxiv(r.content)))
+        if source == "openalex":
+            filters = {"from_publication_date": str(year)[:4] + "-01-01"} if year else {}
+            r = get(
+                "https://api.openalex.org/works",
+                search=query,
+                per_page=limit,
+                page=offset // limit + 1,
+                filter=",".join(f"{k}:{v}" for k, v in filters.items()) or None,
+            ).json()
+            papers = []
+            for w in r["results"]:
+                tokens = sorted(
+                    (n, t) for t, idx in (w.get("abstract_inverted_index") or {}).items() for n in idx
+                )
+                papers.append(
+                    dict(
+                        title=w["title"],
+                        year=w["publication_year"],
+                        url=w["id"],
+                        doi=(w.get("doi") or "").removeprefix("https://doi.org/"),
+                        citations=w.get("cited_by_count"),
+                        venue=(
+                            ((w.get("primary_location") or {}).get("source") or {}).get("display_name")
+                        ),
+                        abstract=" ".join(t for _, t in tokens),
+                    )
+                )
+            return self.view(self.add(papers))
+        if source == "dblp":
+            result = get(
+                "https://dblp.org/search/publ/api", q=query, h=limit, f=offset, format="json"
+            ).json()
+            return self.view(
+                self.add(
+                    dict(
+                        title=x["info"]["title"].rstrip("."),
+                        year=int(x["info"]["year"]),
+                        doi=x["info"].get("doi"),
+                        venue=x["info"].get("venue"),
+                        url=x["info"]["url"],
+                    )
+                    for x in result["result"]["hits"].get("hit", [])
+                )
+            )
+        if source == "openreview":
+            result = get(
+                "https://api.openreview.net/notes",
+                limit=limit,
+                offset=offset,
+                **{"content.title": query},
+            ).json()
+            return self.view(
+                self.add(
+                    dict(
+                        title=n["content"]["title"]["value"],
+                        abstract=n["content"].get("abstract", {}).get("value", ""),
+                        venue=n["content"].get("venue", {}).get("value", "OpenReview"),
+                        url="https://openreview.net/forum?id=" + n["id"],
+                    )
+                    for n in result["notes"]
+                )
+            )
+        raise ValueError("Unknown source")
+
+    def trace(self, paper, direction="references", limit=20, offset=0):
+        k = str(paper)
+        field = {"references": "citedPaper", "citations": "citingPaper"}[direction]
+        self.pause("scholar")
+        r = get(
+            S2 + quote(source_id(self.papers[k]), safe=":") + "/" + direction,
+            fields=FIELDS,
+            limit=min(int(limit), 100),
+            offset=int(offset),
+        ).json()
+        ids = self.add(parse_s2(row[field]) for row in r["data"] if row.get(field))
+        for i in ids:
+            self.edges.add((k, i) if direction == "references" else (i, k))
+        save(self.edgefile, sorted(self.edges))
+        return self.view(ids)

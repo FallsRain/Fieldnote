@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.egg-info/
+build/
+dist/
+.env
+runs/
+study/
+.ruff_cache/
+session*.json
+papers.json
+citations.json
