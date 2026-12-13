@@ -1,97 +1,116 @@
-# Fieldnote 1.0
+<div align="center">
 
-一个模型自己查论文、读原文、追引用、做笔记，交付中文 Markdown 调研报告。没有领域白名单、固定章节、指定必读论文或二次改稿流水线。
+# Fieldnote
 
+**Ask a research question. Follow the literature. Check the evidence.**
 
-## 运行
+A command-line research agent for AI papers, with local HTML and Markdown reports.
 
-在本目录打开 PowerShell。当前电脑已具备依赖，直接运行第二条即可。新环境使用 Python 3.10 以上版本。
+**English** · [简体中文](README.zh-CN.md)　|　[Quick start](#quick-start) · [How it works](#how-it-works) · [Usage](#usage)
 
-```powershell
+</div>
+
+> How do researchers decide which examples to keep for language model fine-tuning? How has that changed over the past year?
+
+Fieldnote starts with a question like this. It searches academic indexes, follows citations, reads selected passages, and writes a report organized around the research problems it finds. Click a citation in the HTML report to see what the agent read.
+
+**The CLI accepts English or Chinese questions. Reports are written in Chinese by default.** Research runs use the DeepSeek API. You can read the finished report offline.
+
+![Fieldnote report on data selection for language model fine-tuning, with chapter navigation and a searchable index of 45 papers](docs/report.png)
+
+*An actual run on fine-tuning data selection. Its five chapters cover model-based scoring, reinforcement learning, token-level selection, data mixtures, and recent research. The outline and paper count vary by question and budget.*
+
+## Quick start
+
+You need Python 3.10 or later, internet access, and a DeepSeek API key. Run these commands in a fresh virtual environment.
+
+```bash
+git clone https://github.com/FallsRain/Fieldnote.git
+cd Fieldnote
 python -m pip install .
-python -m fieldnote "输入你的调研问题" --out runs/my-topic
+python -m fieldnote "How do researchers select data for LLM fine-tuning? Include recent research trends." --out runs/selection
 ```
 
-程序会以隐藏输入的方式读取 DeepSeek 密钥，也可从环境变量 `DEEPSEEK_API_KEY` 读取。不要把密钥放进问题、命令参数或代码里。模型接收问题、工具结果和笔记，学术服务接收模型提出的检索词与公开论文标识。只使用适合发送至这些服务的材料。
+Enter the API key at the hidden prompt, or set `DEEPSEEK_API_KEY` in your environment. The default budget is **¥1.00 CNY in estimated API usage**. Actual charges can differ.
 
-默认使用 `deepseek-flash`，可选 `--model deepseek-v4-pro`。`--budget 1.00` 指本任务累计估算人民币上限，`--turns 24` 指本次最多调用模型的次数，含初筛与交稿。它们保护用户的费用，没有给论文数设硬上限。费用按 Flash 输入每百万 2 元、输出 8 元，Pro 输入 9 元、输出 27 元估算，按每次响应的用量累计。缓存折扣、时段价格、网络中断造成的未返回用量和调价会影响实际扣费，估算值无法保证账单金额。费用紧张时程序会提前要求交稿。
+Open **`runs/selection/report.html`** in a browser. No server is required. Use the chapter list to navigate, search the bibliography by title, venue, or year, and choose **打印 / PDF** to print or save a PDF.
 
-## 阅读和追问
+### Check a claim
 
-首稿永远保留。用同一目录追问，例如只让它解释一处有疑问的结论。
+Suppose the report says a smaller training set improved accuracy. Click the citation beside that result. Check which dataset, baseline, and training budget the authors used. A passage locator points to the retrieved text. If only an abstract was available, open the paper link to check the experiment itself.
 
-```powershell
-python -m fieldnote "打开上一篇里分歧最大的两篇论文，比较实验设置。只回答这个问题。" --out runs/my-topic --follow --budget 1.50
+### Ask a follow-up
+
+Use the same output directory to keep the paper library, research notes, and previous answer.
+
+```bash
+python -m fieldnote "Which of these methods select individual tokens? Explain how each computes its score, with the original equations." --out runs/selection --follow --budget 1.50
 ```
 
-追问复用书架、笔记与原始资料，并将上一版答复和引用题录放进上下文。示例中的 1.50 元包括先前的估算用量。如果某次执行被中断，带原参数重复运行，程序从该次最后保存的模型回复和工具结果继续。已经收到完整报告时，默认拒绝覆盖。一个目录同时只运行一个任务。
+The follow-up creates `report-2.html` and `report-2.md` alongside the first report. The ¥1.50 estimate **includes** the earlier run. If the first run used ¥0.90, about ¥0.60 remains.
 
-| 文件 | 内容 |
+## How it works
+
+| Stage | What the agent does |
 | --- | --- |
-| `report.md` | 阅读版，程序把每处 `[[编号]]` 渲染成会议或期刊、年份和序号，点击可跳到文末书目 |
-| `original.md` | 模型最后一条答复原文，保留书架编号 |
-| `sources.md` | 各引用曾返回给模型的材料层级和正文位置，不能代替逐项事实核查 |
-| `screening.md` | 逐篇初筛依据、材料层级和未筛到的记录 |
-| `publications.json` | arXiv 作者备注、会议官网或 Crossref 出版记录及来源 |
-| `session.json` | 完整会话、工具调用、返回结果、费用估算 |
-| `papers.json`、`citations.json` | 本地书架和实际查到的引用边 |
-| `papers/`、`notes/` | 按需缓存的正文、原页图片和模型自由保存的笔记 |
+| Explore | Searches with complementary terms, screens titles and available abstracts, and follows references and citing papers. |
+| Find gaps | Reads survey outlines and taxonomy passages to discover unfamiliar terms and missing lines of work. New candidates go back through screening. |
+| Read selectively | Opens sections, looks up equations and algorithms by keyword, and extracts tables from PDF pages. It can request more passages while drafting. |
+| Keep notes | Revises a Markdown notebook as evidence arrives. The notebook informs later searches, the outline, and follow-ups. Citations point to retrieved sources. |
+| Write | Introduces the core problems, explains individual methods in context, then examines what recent work has changed. |
 
-追问产生 `report-2.md`、`original-2.md` 等独立文件。工具调用记录可能包含原文和私人问题，不要公开整个 runs 目录。
+The agent can use Semantic Scholar, arXiv, Hugging Face Papers, OpenAlex, Crossref, DBLP, OpenReview, and proceedings from ACL Anthology, CVF, and PMLR. Source availability, access to full text, and the remaining budget affect coverage.
 
-## 从一批论文到下一轮检索
+## Usage
 
-预算与轮次允许时，常规调研会在初筛后检查一次覆盖，再在阅读原作后按需复查。每次检查用同一个模型，最多增加两次检查调用，补查带来的初筛和阅读另计，都使用原任务的累计预算。临近交稿或短追问时可以跳过。检索工具仍可由模型自主调用。
-
-1. 优先查看初筛中与问题相关的综述。找不到时，用已有检索词补查。自动预览前两篇的目录、分类段落及摘要，模型可以继续主动阅读其他综述。综述用于补足术语和发现原作。
-2. 模型结合初筛和实际阅读整理 Markdown 笔记，提出新检索词、论文题名，或指定综述追查参考文献。补查结果回到同一套初筛。已执行的动作随进度保存。
-3. 在 `research.md` 查看笔记快照。追问会继承记忆并另存版本。会话文件的 `research` 下保留历次判断、综述预览和补查记录。笔记会传给后续决策、提纲和章节，不能直接作为原文引用。
-4. 模型可在提纲的 `reading` 中逐篇指定章节、关键词、段号和阅读长度，写作中也能继续查。优先复用已有正文。定位失败时再尝试抽取正文，无法取得全文时使用摘要并记录原因。
-
-模型可用 `read(section="table", start=页码)` 提取 PDF 表格，结构解析失败会返回该页文字。用 `read(section="repository")` 时只读论文中找到的第一个公开 GitHub 链接的根目录 README.md，不运行仓库代码。链接可能属于论文引用的其他项目，需核对归属。PDF 表格可能跨页、缺失表头或错列。
-
-## 初筛与精读
-
-搜索、追引和语义近邻实际返回的候选去重后，交给同一个模型分批筛选。每批单独提供原问题、标题、年份和可用摘要。模型写下每篇工作的贡献或排除理由，调研时结合这些判断选读正文、补查遗漏、修订分组。初筛建议不限制最终引用。工具后台缓存的其他页可能尚未展示，初筛表中会标明。初筛读到摘要、主动调取摘要和获取正文片段分别记录。
-
-## 近一年研究热点
-
-报告先介绍领域基础和各方向的研究方法，最后一章回顾近一年研究热点。模型按时间排序补查当年及上一年的论文，结合多项工作的共同研究问题介绍近期动向。早期工作可用于解释新方向的由来。热点按研究内容归纳，不按引用量排名。写作时模型会收到前面专题中相关论文的简短上下文和对应原文片段，便于集中介绍研究重心的变化。只在热点章出现的工作仍单独取回原文。
-
-## 分章写作与证据回查
-
-全文先用引言说明研究问题及其来龙去脉。各章从综述性的正文段落开始，比较不同思路和它们各自能解释的现象，随后展开逐篇讲解。预算和轮次允许时，模型通读章节后统一生成引言和章首段落，记录在会话的 `writing.overview` 中。原文定位符只允许来自相应章的材料。实验设置与发现在对应论文旁交代，全文在最后一个研究方向讲完后结束。
-
-- `outline.json` 记录组织主线、各章问题、待比较的论文编号，编号对应 `papers.json`。
-- 分章时先按提纲获取可访问的论文原文，从正文中选取方法、理论、实验、讨论等片段。略读使用更短的片段。写作模型在轮次和预算允许时可以调用 `read` 按章节、关键词或段号补查。请求及返回保存在 `session.json` 的 `writing.reads` 中。找不到可访问原文时，保留已有摘要。再从会话里取回论文段落，原稿中 `[[23@4]]` 指书架第 23 篇的第 4 个材料片段。`@0` 表示书架摘要，其他编号也可能对应原文的摘要章节。点击 HTML 正文引用即可查看具体位置及文字。
-- 预算允许时，模型优先核对提纲中遗漏较多的章节。原始章节、通过定位检查的复核稿保存在 `session.json` 的 `writing` 中。`checked` 按从零开始的章节序号索引。自动检查核对编号是否存在，仍需对照实验条件判断原文是否充分支持结论。
-- 中断后用同问题同目录继续，已存章节会复用。必要时调高 `--budget` 或 `--turns`。未完整返回的章节另存为 `session.unfinished.md`。
-
-## 离线阅读
-
-每次调研都会同时生成 Markdown 和单文件 HTML。双击 `report.html` 即可阅读。目录支持跳转，点击引用查看摘要、材料来源和论文链接，按 Esc 返回正文。文献索引支持标题、年份和发表场合搜索。公式使用浏览器原生 MathML。打开外部论文页面时才需要联网。
-
-已有运行记录可直接重新排版。下面的命令从第一版原稿和本地书架重新生成阅读版及清单，覆盖同版本的派生文件，保留原稿，不调用模型。追问版把 1 改成对应版本号。
-
-```powershell
-python -m fieldnote --out runs/my-topic --render 1
+```bash
+python -m fieldnote --help
 ```
 
-修改 `fieldnote/report.html` 可定制排版。模板由本地程序填充。
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `--out` | `study` | Working directory for one research question and its follow-ups |
+| `--model` | `deepseek-flash` | Also accepts `deepseek-v4-pro` |
+| `--budget` | `1.00` | Cumulative estimated model spend in CNY |
+| `--turns` | `24` | Model calls allowed for this invocation, including screening and writing |
+| `--follow` | Off | Ask a new question about the previous report |
+| `--render N` | Off | Rebuild version N locally without calling the model |
 
-## 正文引用
+**Resume an interrupted run** by repeating the original command with the same question and directory. Increase the cumulative budget if it was exhausted. Use a new directory for an unrelated topic. Run only one process per directory.
 
-每次提到论文时都要求模型在简称后附上书架编号。生成阅读版时，程序逐个编号查询发表信息。优先使用 arXiv 上作者明确注明的会议和年份，再匹配 ICLR、ICML、NeurIPS 官网目录及 Crossref 同题记录。都没有时保留来源题录，预印本以 arXiv 和年份显示。标注 arXiv 只表示现有资料能定位这个版本。标题和摘要中能明确识别的唯一方法简称会自动补链，其他无编号的自由文本仍可能漏标。
+**Rebuild the reading copy** after changing the [HTML template](fieldnote/report.html). This overwrites the rendered files for that version and keeps the model's original Markdown.
 
-## 可用工具
+```bash
+python -m fieldnote --out runs/selection --render 1
+```
 
-- 搜索可通过 Semantic Scholar、arXiv、Hugging Face Papers、Crossref、OpenAlex、DBLP、OpenReview 或本地书架。默认搜索按去重后的页内结果数补查其他来源。指定 Scholar、OpenAlex、arXiv 或 HF 无结果时也会尝试其他来源，限定会议的请求保持原范围。领域调研时模型可挑选代表作追引，追引结果与检索结果合并初筛。目录检索支持 ACL Anthology 的卷名、CVF 的会议年份及 PMLR 卷号。不同来源的检索语法、限流和元数据质量不同，目录中的同名论文、预印本和正式版本仍可能重复。
-- 阅读支持摘要、arXiv HTML 章节与公式、PDF 页码及词语搜索。`section="all"` 和 `"core"` 从不同位置抽取正文，`"sequential"` 才从开头按顺序读。`"contents"` 获取目录。章节和 PDF 页面的选择属于启发式抽样，片段可能不完整，章节名和原始段号可在引用弹窗回查。PDF 来自 arXiv 或受支持的出版页。原页图像仅保存给用户，文本模型收到的是抽取的文字和表格，扫描件、图像和复杂公式可能无法识别。
-- 引用追踪从 Semantic Scholar 查询前向和后向文献。集合分析用本地词项矩阵、截断奇异值分解和聚类找相近主题与共引。统计只覆盖本地已有记录。按需调用，模型不必用遍所有工具。
-- 模型可以随时取回原文和 Markdown 笔记。较早的超长工具响应在当前上下文里缩短，原记录仍在磁盘。每次模型调用最多输出 16000 个 token。长报告各章分开调用，整篇可以超过该长度。
+<details>
+<summary><strong>What gets saved?</strong></summary>
 
-一次运行并不保证覆盖整个领域，也不保证模型确实阅读了每一条引用的全文。优先对照阅读清单回查关键数字、公式、发表信息和因果解释。
+| File | Use it to |
+| --- | --- |
+| `report.html`, `report.md` | Read the report and follow citations |
+| `original.md` | Inspect the model's unedited output with internal source IDs |
+| `sources.md`, `screening.md` | Check reading locations and screening decisions |
+| `research.md` | Review the latest research notes, when generated |
+| `papers.json`, `citations.json`, `publications.json` | Inspect paper records, citation links, and publication metadata |
+| `session.json` | Resume work or inspect model calls, tool results, and cost estimates |
+| `papers/`, `notes/` | Reuse cached papers and agent notes |
 
-## 离线验证
+</details>
 
-在源码目录运行 `python -m unittest discover -s tests -v`。测试用临时书架、模拟学术检索和预设模型响应验证调研流程，不使用 API 密钥。实际检索覆盖和写作质量仍取决于问题、可访问原文及模型表现。
+## Before sharing a report
+
+- **Check important claims.** An accessible citation lets you inspect the evidence. Verify key numbers, formulas, and publication details against the paper. PDF extraction can misalign table columns.
+- **Check what was covered.** Screening, reading passages, and citing a paper are separate steps. Recent trends reflect the papers retrieved, not a field-wide popularity ranking.
+- **Keep private data private.** DeepSeek receives the question, notes, and retrieved material. Search providers receive queries and paper identifiers. The HTML can contain paper excerpts. Review it before sharing and keep session files and credentials out of public repositories.
+
+## Development
+
+Run the offline tests from the repository root. They use temporary libraries and simulated API responses. No API key is required.
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Start with the [agent loop](fieldnote/agent.py), [survey and research memory](fieldnote/research.py), [paper reader](fieldnote/reader.py), or [report writer](fieldnote/writing.py).
