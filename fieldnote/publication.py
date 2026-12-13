@@ -1,4 +1,5 @@
 """Pair venue and year from the same record, keeping retrieval metadata intact."""
+
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -69,23 +70,25 @@ def inline_names(raw, papers):
     aliases = method_names(raw, papers)
     if not aliases:
         return raw
-    pattern = re.compile(r"(?<![A-Za-z0-9_-])(?:"
-                         + "|".join(map(re.escape, sorted(aliases, key=len, reverse=True)))
-                         + r")(?![A-Za-z0-9_-])")
+    pattern = re.compile(
+        r"(?<![A-Za-z0-9_-])(?:"
+        + "|".join(map(re.escape, sorted(aliases, key=len, reverse=True)))
+        + r")(?![A-Za-z0-9_-])"
+    )
 
     chunks = re.split(r"(\$\$.*?\$\$|\$[^$\n]+\$|\x60[^\x60]*\x60)", raw, flags=re.S)
     for i in range(0, len(chunks), 2):
         for match in reversed(list(pattern.finditer(chunks[i]))):
             name = match[0]
             marker = "[[" + aliases[name] + "]]"
-            tail = chunks[i][match.end():]
+            tail = chunks[i][match.end() :]
             # Move a sentence-final reference next to its method rather than doubling it.
             if re.match(r"(?:\*\*)?\s*" + re.escape(marker), tail):
                 continue
             before, _, after = tail.partition(marker)
             if after and not re.search(r"[。！？\n]", before) and not pattern.search(before):
                 tail = before + after
-            chunks[i] = chunks[i][:match.end()] + marker + tail
+            chunks[i] = chunks[i][: match.end()] + marker + tail
     return "".join(chunks)
 
 
@@ -98,7 +101,11 @@ def label(p):
     year = p.get("year") or "年份待核"
     if venue.lower().startswith("arxiv") or venue == "CoRR" or (p.get("arxiv") and not venue):
         return f"arXiv {year}"
-    if not venue or venue.lower() == "openreview" or re.search("submission|withdraw|reject", venue, re.I):
+    if (
+        not venue
+        or venue.lower() == "openreview"
+        or re.search("submission|withdraw|reject", venue, re.I)
+    ):
         return f"出处待核 {year}"
     # A merged record can pair a venue with the preprint's upload date.
     if p.get("arxiv") and p.get("s2") and not re.search(r"\b20\d\d\b", venue):
@@ -126,7 +133,9 @@ def proceedings(papers, pubs):
                 html = get(f"{host}/virtual/{year}/papers.html").text
             except requests.RequestException:
                 continue
-            links = re.findall(r'<a href="(/virtual/\d+/(?:loc/[^/]+/)?(?:poster|oral)/\d+)">([^<]+)</a>', html)
+            links = re.findall(
+                r'<a href="(/virtual/\d+/(?:loc/[^/]+/)?(?:poster|oral)/\d+)">([^<]+)</a>', html
+            )
             catalogue = {normalize(unescape(title)): host + path for path, title in links}
             for title, keys in titles.items():
                 for k in keys:
@@ -150,10 +159,14 @@ def proceedings(papers, pubs):
 
 
 def crossref(p):
-    rows = get("https://api.crossref.org/works", **{
-        "query.title": clean(p["title"]), "rows": 4,
-        "select": "title,container-title,published,DOI,type",
-    }).json()["message"]["items"]
+    rows = get(
+        "https://api.crossref.org/works",
+        **{
+            "query.title": clean(p["title"]),
+            "rows": 4,
+            "select": "title,container-title,published,DOI,type",
+        },
+    ).json()["message"]["items"]
     for row in rows:
         if row.get("type") not in ("proceedings-article", "journal-article"):
             continue
@@ -173,18 +186,28 @@ def enrich(lib, ids):
     papers = {k: lib.papers[k] for k in ids if k in lib.papers and k not in pubs}
     by_ax = {p["arxiv"]: k for k, p in papers.items() if p.get("arxiv")}
     for start in range(0, len(by_ax), 50):
-        group = list(by_ax)[start:start + 50]
+        group = list(by_ax)[start : start + 50]
         try:
-            lib.pause("arxiv")
-            data = get("https://export.arxiv.org/api/query", id_list=",".join(group), max_results=len(group))
+            data = get(
+                "https://export.arxiv.org/api/query", id_list=",".join(group), max_results=len(group)
+            )
             for entry in ET.fromstring(data.content).findall("{*}entry"):
                 url = entry.findtext("{*}id") or ""
                 ax = re.sub(r"v\d+$", "", url.split("/")[-1])
                 comment = clean(entry.findtext("{*}comment"))
-                if ax not in by_ax or re.search("submitted|submission|withdraw|reject|under review|workshop", comment, re.I):
+                if ax not in by_ax or re.search(
+                    "submitted|submission|withdraw|reject|under review|workshop", comment, re.I
+                ):
                     continue
-                match = re.search(r"(?:^|accepted (?:to|by|at) |published (?:at|in) )((?:Findings of )?[A-Z][A-Za-z0-9]{1,10})[ -]?(20\d\d)\b", comment)
-                if match and (match[1] in SHORT.values() or match[1] in {"ECCV", "COLM", "COLING", "IJCAI", "KDD", "AISTATS", "ICASSP", "WACV", "SIGIR"}):
+                match = re.search(
+                    r"(?:^|accepted (?:to|by|at) |published (?:at|in) )((?:Findings of )?[A-Z][A-Za-z0-9]{1,10})[ -]?(20\d\d)\b",
+                    comment,
+                )
+                if match and (
+                    match[1] in SHORT.values()
+                    or match[1]
+                    in {"ECCV", "COLM", "COLING", "IJCAI", "KDD", "AISTATS", "ICASSP", "WACV", "SIGIR"}
+                ):
                     pubs[by_ax[ax]] = dict(venue=match[1], year=int(match[2]), url=url, note=comment)
         except (requests.RequestException, ET.ParseError):
             pass
@@ -193,7 +216,6 @@ def enrich(lib, ids):
         if k in pubs:
             continue
         try:
-            lib.pause("crossref")
             hit = crossref(p)
             if hit:
                 pubs[k] = hit

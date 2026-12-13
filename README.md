@@ -14,7 +14,7 @@ A command-line research agent for AI papers, with local HTML and Markdown report
 
 Fieldnote starts with a question like this. It searches academic indexes, follows citations, reads selected passages, and writes a report organized around the research problems it finds. Click a citation in the HTML report to see what the agent read.
 
-**The CLI accepts English or Chinese questions. Reports are written in Chinese by default.** Research runs use the DeepSeek API. You can read the finished report offline.
+**The CLI accepts English or Chinese questions. Reports are written in Chinese by default.** Paper search works without a key. Report generation uses the DeepSeek API. You can read the finished report offline.
 
 ![Fieldnote report on data selection for language model fine-tuning, with chapter navigation and a searchable index of 45 papers](docs/report.png)
 
@@ -22,12 +22,29 @@ Fieldnote starts with a question like this. It searches academic indexes, follow
 
 ## Quick start
 
-You need Python 3.10 or later, internet access, and a DeepSeek API key. Run these commands in a fresh virtual environment.
+Install from source with Python 3.10 or newer. A virtual environment is recommended.
 
 ```bash
 git clone https://github.com/FallsRain/Fieldnote.git
 cd Fieldnote
 python -m pip install .
+```
+
+### Search papers without an API key
+
+```bash
+fieldnote-search "graph neural networks" --combine --limit 5 --out runs/graphs
+fieldnote-search "graph neural networks" --source local --out runs/graphs
+fieldnote-search --metrics --out runs/graphs
+```
+
+The first command queries public indexes and saves a local library. The second searches that library offline. The third shows cache hits, misses, and model usage. Results are JSON so you can inspect individual source attempts or feed records into another tool.
+
+For a DOI, a conference, or recent papers, see the [search guide](docs/search.md). You can also run `python -m fieldnote.gateway` in place of `fieldnote-search`.
+
+### Generate a research report with DeepSeek
+
+```bash
 python -m fieldnote "How do researchers select data for LLM fine-tuning? Include recent research trends." --out runs/selection
 ```
 
@@ -93,6 +110,7 @@ python -m fieldnote --out runs/selection --render 1
 | `original.md` | Inspect the model's unedited output with internal source IDs |
 | `sources.md`, `screening.md` | Check reading locations and screening decisions |
 | `research.md` | Review the latest research notes, when generated |
+| `retrieval.jsonl`, `reads.log` | Inspect per-source search attempts and full-text cache activity |
 | `papers.json`, `citations.json`, `publications.json` | Inspect paper records, citation links, and publication metadata |
 | `session.json` | Resume work or inspect model calls, tool results, and cost estimates |
 | `papers/`, `notes/` | Reuse cached papers and agent notes |

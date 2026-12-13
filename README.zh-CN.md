@@ -14,7 +14,7 @@
 
 把这样一个问题交给 Fieldnote。它会检索学术数据库，沿引用关系追查论文，选读原文，再围绕研究问题组织报告。想知道某个实验结果从何而来，点击 HTML 正文中的引用就能看到 Agent 当时读到的材料。
 
-**支持用中文或英文提问，默认生成中文报告。** 调研时需要调用 DeepSeek API，报告生成后可离线阅读。
+**支持用中文或英文提问，默认生成中文报告。** 检索论文无需密钥，生成报告需要调用 DeepSeek API。报告生成后可离线阅读。
 
 ![大模型微调数据选择的实际报告，左侧是章节目录，右上角可检索 45 篇参考文献](docs/report.png)
 
@@ -22,12 +22,29 @@
 
 ## 快速开始
 
-准备 Python 3.10 或更高版本、网络连接和 DeepSeek API 密钥。建议在新建的虚拟环境中运行。
+使用 Python 3.10 或更高版本，建议在虚拟环境中安装。
 
 ```bash
 git clone https://github.com/FallsRain/Fieldnote.git
 cd Fieldnote
 python -m pip install .
+```
+
+### 检索论文，无需模型密钥
+
+```bash
+fieldnote-search "graph neural networks" --combine --limit 5 --out runs/graphs
+fieldnote-search "graph neural networks" --source local --out runs/graphs
+fieldnote-search --metrics --out runs/graphs
+```
+
+第一条命令查询公开学术来源并保存到本地书架。第二条只检索该书架，无需联网。第三条查看缓存命中、未命中和模型用量。检索结果以 JSON 输出，便于查看来源或接入其他工具。
+
+按 DOI、会议或年份检索的示例见[检索指南](docs/search.md#中文速查)。也可以用 `python -m fieldnote.gateway` 代替 `fieldnote-search`。
+
+### 使用 DeepSeek 生成调研报告
+
+```bash
 python -m fieldnote "帮我调研大模型微调中的数据选择，介绍主要方法和近一年的研究热点。" --out runs/selection
 ```
 
@@ -93,6 +110,7 @@ python -m fieldnote --out runs/selection --render 1
 | `original.md` | 查看模型未经修改的输出，保留内部文献编号 |
 | `sources.md`、`screening.md` | 核对阅读位置和初筛理由 |
 | `research.md` | 查看本次生成的研究笔记，如有 |
+| `retrieval.jsonl`、`reads.log` | 查看各来源检索记录与原文缓存使用情况 |
 | `papers.json`、`citations.json`、`publications.json` | 查看论文题录、引用关系和发表信息 |
 | `session.json` | 续跑任务，查看模型调用、工具结果和费用估算 |
 | `papers/`、`notes/` | 复用本地缓存的论文和笔记 |

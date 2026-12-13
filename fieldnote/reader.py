@@ -8,7 +8,7 @@ import pymupdf
 import requests
 from bs4 import BeautifulSoup
 
-from .library import clean, get, link, save
+from .library import clean, get, link, save, throttle
 
 
 def pdf_file(lib, k, p):
@@ -41,8 +41,16 @@ def pages(lib, k, p):
     cache = lib.root / "papers"
     cache.mkdir(exist_ok=True)
     path = cache / (k + ".json")
+    doc = None
     if path.exists():
-        return json.loads(path.read_bytes())
+        try:
+            doc = json.loads(path.read_bytes())
+        except ValueError:
+            pass
+    with (lib.root / "reads.log").open("a", encoding="utf8") as f:
+        f.write("hit\n" if doc else "miss\n")
+    if doc:
+        return doc
     ax = p.get("arxiv", "")
     doc = []
     try:
@@ -93,20 +101,36 @@ def core_passages(doc, chars):
             continue
         if re.search("conclu|discussion|limitation", heading):
             kind = "conclusion"
-        elif re.search("theorem|convergence|proof|algorithm|method|approach|propos|design|architecture|framework|protocol|formulation", heading):
+        elif re.search(
+            "theorem|convergence|proof|algorithm|method|approach|propos|design|architecture|framework|protocol|formulation",
+            heading,
+        ):
             kind = "method"
-        elif re.search("experiment|evaluat|result|ablation|comparison|performance|accuracy|benchmark|empirical", heading):
+        elif re.search(
+            "experiment|evaluat|result|ablation|comparison|performance|accuracy|benchmark|empirical",
+            heading,
+        ):
             kind = "results"
         elif re.search(r"\b(table|figure|outperform|improvement|accuracy)\b", text, re.I):
             kind = "results"
         else:
             kind = "other"
         groups[kind].append((i, name, text))
+
     def merit(row):
         text = row[2]
-        return (bool(re.search(r"outperform|compared (to|with)|improv(es|ement)|speedup|better than|theorem \d|we propose", text, re.I)),
-                bool(re.search(r"\b(algorithm|table|we show)\b|\d%", text, re.I)),
-                min(len(text), 700))
+        return (
+            bool(
+                re.search(
+                    r"outperform|compared (to|with)|improv(es|ement)|speedup|better than|theorem \d|we propose",
+                    text,
+                    re.I,
+                )
+            ),
+            bool(re.search(r"\b(algorithm|table|we show)\b|\d%", text, re.I)),
+            min(len(text), 700),
+        )
+
     for rows in groups.values():
         rows.sort(key=merit, reverse=True)
     if not groups["method"] and groups["other"]:
@@ -119,16 +143,22 @@ def core_passages(doc, chars):
         if not active:
             break
         for j, rows in enumerate(active):
-            width = chars // (len(active)-j)
+            width = chars // (len(active) - j)
             if j < 2 and len(active) == 3 and active[-1] is groups["conclusion"]:
-                width = chars * 2 // (5 - 2*j)
+                width = chars * 2 // (5 - 2 * j)
             if width < 60 and selected:
                 return selected
             i, name, text = rows.pop(0)
             width = max(1, width)
-            hit = re.search(r"\b(table|theorem|algorithm|outperform|we propose|compared)\b|\d%", text, re.I)
-            pos = max(0, min(len(text)-width, hit.start()-width//3)) if hit and hit.start() >= width else 0
-            excerpt = text[pos:pos+width]
+            hit = re.search(
+                r"\b(table|theorem|algorithm|outperform|we propose|compared)\b|\d%", text, re.I
+            )
+            pos = (
+                max(0, min(len(text) - width, hit.start() - width // 3))
+                if hit and hit.start() >= width
+                else 0
+            )
+            excerpt = text[pos : pos + width]
             selected.append([i, name, excerpt])
             chars -= len(excerpt)
             if chars <= 0:
@@ -139,7 +169,10 @@ def core_passages(doc, chars):
 def survey_passages(doc, chars):
     """Sample taxonomy prose and distinct headings, keeping original locators."""
     by_heading = {}
-    cue = re.compile(r"\b(taxonomy|categorize\w*|categorise\w*|classif\w+|divide\w*|group\w* into|families|categories)\b", re.I)
+    cue = re.compile(
+        r"\b(taxonomy|categorize\w*|categorise\w*|classif\w+|divide\w*|group\w* into|families|categories)\b",
+        re.I,
+    )
     for i, (name, text) in enumerate(doc, 1):
         if not text.strip() or re.search(r"references|bibliography|acknowledg|^abstract", name, re.I):
             continue
@@ -152,7 +185,7 @@ def survey_passages(doc, chars):
         if chars <= 0:
             break
         pos = max(0, hit.start() - 100) if hit else 0
-        excerpt = text[pos:pos + min(chars, 640 if hit else 300)]
+        excerpt = text[pos : pos + min(chars, 640 if hit else 300)]
         result.append([i, name, excerpt])
         chars -= len(excerpt)
     return result
@@ -165,9 +198,13 @@ def repository(lib, k, p, chars):
         text += "\n" + "\n".join(t for _, t in pages(lib, k, p))
     except (ValueError, RuntimeError, requests.RequestException):
         pass
-    repos = list(dict.fromkeys(x.removesuffix(".git") for x in
-        re.findall(r"https?://github\.com/([\w-]+/[\w.-]+)", text, re.I | re.ASCII)
-        if x.split("/")[-1] not in (".", "..")))
+    repos = list(
+        dict.fromkeys(
+            x.removesuffix(".git")
+            for x in re.findall(r"https?://github\.com/([\w-]+/[\w.-]+)", text, re.I | re.ASCII)
+            if x.split("/")[-1] not in (".", "..")
+        )
+    )
     result = dict(title=p["title"], repositories=["https://github.com/" + x.rstrip(".") for x in repos])
     if not repos:
         return dict(result, error="正文中没有可识别的 GitHub 项目链接")
@@ -177,16 +214,21 @@ def repository(lib, k, p, chars):
     url = f"https://raw.githubusercontent.com/{repo}/HEAD/README.md"
     cache = lib.root / "papers" / f"{k}-README.md"
     if not cache.exists():
+        throttle(url)
         with requests.get(url, timeout=(5, 15), stream=True, allow_redirects=False) as response:
             if response.status_code != 200:
                 return dict(result, error=f"README HTTP {response.status_code}")
             cache.parent.mkdir(exist_ok=True)
             with cache.open("wb") as out:
                 for chunk in response.iter_content(16384):
-                    out.write(chunk[:131072 - out.tell()])
+                    out.write(chunk[: 131072 - out.tell()])
                     if out.tell() >= 131072:
                         break
-    return dict(result, source=url, passages=[[1, "README " + url, cache.read_text("utf8", errors="replace")[:chars]]])
+    return dict(
+        result,
+        source=url,
+        passages=[[1, "README " + url, cache.read_text("utf8", errors="replace")[:chars]]],
+    )
 
 
 def read(lib, papers, section="", find="", start=1, chars=3500):
@@ -210,7 +252,9 @@ def read(lib, papers, section="", find="", start=1, chars=3500):
                 page = max(1, int(start))
                 data = figure(lib, k, page)
                 text = json.dumps(data["tables"], ensure_ascii=False) if data["tables"] else data["text"]
-                entry["passages"] = [[page, "PDF tables" if data["tables"] else "PDF page", text[:width]]]
+                entry["passages"] = [
+                    [page, "PDF tables" if data["tables"] else "PDF page", text[:width]]
+                ]
                 continue
             doc = pages(lib, k, p)
             if not doc:

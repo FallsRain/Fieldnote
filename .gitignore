@@ -10,3 +10,27 @@ study/
 session*.json
 papers.json
 citations.json
+.env.*
+!.env.example
+*.py[cod]
+.pytest_cache/
+.coverage
+.DS_Store
+Thumbs.db
+
+# Local research material (also applies to custom --out directories)
+query-cache/
+retrieval.jsonl
+reads.log
+papers/
+notes/
+publications.json
+research*.md
+original*.md
+report*.md
+report*.html
+!fieldnote/report.html
+sources*.md
+screening*.md
+outline*.json
+unfinished.md

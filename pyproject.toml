@@ -4,8 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fieldnote-research"
-version = "1.0.0"
-description = "A single-agent scholarly research workspace"
+version = "1.1.0"
+description = "Search academic literature and produce research reports with passage-level citations"
+readme = "README.md"
+keywords = ["literature-search", "research-agent", "academic-search", "deepseek"]
 requires-python = ">=3.10"
 dependencies = [
     "markdown-it-py>=3",
@@ -19,8 +21,13 @@ dependencies = [
     "threadpoolctl>=3.2"
 ]
 
+[project.urls]
+Repository = "https://github.com/FallsRain/Fieldnote"
+Issues = "https://github.com/FallsRain/Fieldnote/issues"
+
 [project.scripts]
 fieldnote = "fieldnote.__main__:main"
+fieldnote-search = "fieldnote.gateway:main"
 
 [tool.setuptools]
 packages = ["fieldnote"]

@@ -5,20 +5,38 @@ import re
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from urllib.parse import quote
+from threading import Lock
+from urllib.parse import quote, urlsplit
 
 import requests
 
 S2 = "https://api.semanticscholar.org/graph/v1/paper/"
 FIELDS = "title,year,venue,citationCount,externalIds,abstract"
-AGENT = "Fieldnote/1.0 (personal academic research)"
+AGENT = "Fieldnote/1.1 (+https://github.com/FallsRain/Fieldnote)"
 
 
 def clean(s):
     return " ".join((s or "").split())
 
 
+_last = {}
+_guard = Lock()
+
+
+def throttle(url):
+    host = urlsplit(url).hostname or ""
+    key = "arxiv.org" if host.endswith("arxiv.org") else host
+    interval = 3.1 if key == "arxiv.org" else 1.1
+    with _guard:
+        now = time.monotonic()
+        slot = max(now, _last.get(key, now - interval) + interval)
+        _last[key] = slot
+    if slot > now:
+        time.sleep(slot - now)
+
+
 def get(url, **params):
+    throttle(url)
     r = requests.get(url, params=params, timeout=(5, 22), headers={"User-Agent": AGENT})
     r.raise_for_status()
     return r
@@ -101,7 +119,7 @@ class Library:
         self.edgefile = self.root / "citations.json"
         if self.edgefile.exists():
             self.edges.update(map(tuple, json.loads(self.edgefile.read_bytes())))
-        self.last = {}
+        self.cooldown = {}
         self.pages = {}
 
     def add(self, records):
@@ -110,7 +128,19 @@ class Library:
             if not item.get("title") or not link(item):
                 continue
             keys = list(identities(item))
-            k = next((self.index[x] for x in keys if x in self.index), None)
+            k = next((self.index[x] for x in keys if x[0] != "title" and x in self.index), None)
+            if not k and keys[-1] in self.index:
+                candidate = self.index[keys[-1]]
+                previous = dict(
+                    (x[0], x[1]) for x in identities(self.papers[candidate]) if x[0] != "title"
+                )
+                conflicts = any(
+                    kind in previous and previous[kind] != value
+                    for kind, value in keys[:-1]
+                    if kind in ("doi", "arxiv")
+                )
+                if not conflicts:
+                    k = candidate
             if not k:
                 k = str(len(self.papers) + 1)
             p = self.papers.setdefault(k, {})
@@ -132,10 +162,6 @@ class Library:
             for p in [self.papers[k]]
         ]
 
-    def pause(self, key):
-        time.sleep(max(0, self.last.get(key, 0) + (3.1 if key == "arxiv" else 1.1) - time.monotonic()))
-        self.last[key] = time.monotonic()
-
     def search(self, query, source="scholar", year="", order="cited", offset=0, limit=20, venue=""):
         offset = max(0, int(offset))
         limit = min(100, max(1, int(limit)))
@@ -153,7 +179,6 @@ class Library:
                 self.pages[key] = ([], None)
             ids, token = self.pages[key]
             if not ids or (token and len(ids) < offset + limit):
-                self.pause(source)
                 args = dict(
                     query=query,
                     fields=FIELDS,
@@ -183,6 +208,22 @@ class Library:
                 )
             )
         if source == "crossref":
+            if re.match(r"^10\.\d{4,9}/", query):
+                p = get("https://api.crossref.org/works/" + quote(query, safe="/")).json()["message"]
+                return self.view(
+                    self.add(
+                        [
+                            dict(
+                                title=p["title"][0],
+                                doi=p["DOI"],
+                                year=p.get("published", {"date-parts": [[None]]})["date-parts"][0][0],
+                                venue=(p.get("container-title") or [""])[0],
+                                abstract=clean(re.sub("<[^>]+>", " ", p.get("abstract", ""))),
+                                citations=p.get("is-referenced-by-count"),
+                            )
+                        ]
+                    )
+                )
             args = {"query.title": query, "rows": limit, "offset": offset}
             if year:
                 args["filter"] = "from-pub-date:" + str(year)[:4]
@@ -204,7 +245,10 @@ class Library:
                 )
             )
         if source == "arxiv":
-            self.pause(source)
+            ax = re.fullmatch(r"10\.48550/arxiv\.(\d{4}\.\d{4,5})", query, re.I)
+            if ax:
+                r = get("https://export.arxiv.org/api/query", id_list=ax[1])
+                return self.view(self.add(parse_arxiv(r.content)))
             q = 'all:"' + query.replace('"', "") + '"'
             if year:
                 y = str(year).split("-")
@@ -285,7 +329,6 @@ class Library:
     def trace(self, paper, direction="references", limit=20, offset=0):
         k = str(paper)
         field = {"references": "citedPaper", "citations": "citingPaper"}[direction]
-        self.pause("scholar")
         r = get(
             S2 + quote(source_id(self.papers[k]), safe=":") + "/" + direction,
             fields=FIELDS,
