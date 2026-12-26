@@ -2,7 +2,7 @@
 
 [README](../README.md) · [中文速查](#中文速查)
 
-The CLI and the research agent use the same search function. Every command below returns JSON. Search runs without a language model. Public indexes can rate-limit requests.
+The CLI and the agent use the same search function. Each command returns JSON and works without a model key.
 
 ```bash
 fieldnote-search "10.48550/arXiv.1706.03762" --out runs/papers
@@ -22,7 +22,7 @@ The first three commands look up the same paper. Modern arXiv IDs, abstract link
 - `retrieved` counts eligible records across sources. `unique` counts distinct library IDs. `results` contains up to `--limit` ranked records, each with its contributing sources.
 - `score` measures query-term overlap with the title (70%) and the combined title and abstract (30%). An exact title or DOI match scores 1. Recent searches sort by year first.
 - Use `--source` to set a preferred provider. Eligible alternatives may be tried when it returns no records. Use `--source local` for strictly offline lookup. Venue filters require a network source.
-- Search results are cached per provider for 24 hours. Queries, article IDs and retrieved text can be sensitive. Keep the output directory private.
+- Fieldnote caches each provider’s results for 24 hours. The workspace stores queries, paper IDs and retrieved passages.
 
 ## Use from Python
 
@@ -52,4 +52,5 @@ Cache statistics cover the workspace. Model usage comes from the selected sessio
 - 直接传 DOI 可定位论文。用 `--venue CVPR2024`、`--venue 2024.acl` 或 `--venue v235` 指定会议目录。用 `--year 2024-` 查 2024 年以来的论文，`--recent` 优先展示近期结果。
 - `--combine` 汇总路由中的多个来源再排序。通常 `--source` 表示首选来源，`--source local` 只查本地书架，不发出网络请求。
 - `steps` 记录每次尝试的来源、状态、缓存和耗时。`retrieved`、`unique`、`results` 分别对应各来源的有效记录总数、去重后篇数与最终展示的条目。分数反映检索词与题名、摘要的重合程度。
-- 每个来源分别缓存 24 小时。`--metrics` 汇总目录内的缓存活动。模型用量取自指定的会话文件，默认 `session.json`。追问的累计费用包含前次调用。`estimated_cny` 只累计已知单价的费用，`unpriced_calls` 单列未计价次数。输出目录包含查询词和原文片段，请妥善保管。
+- 各来源的检索结果分别缓存 24 小时。工作目录中保存检索词、论文编号和原文片段。
+- `--metrics` 汇总该目录的缓存记录和指定会话的模型用量。默认读取 `session.json`。追问时，`estimated_cny` 包含前几轮已计价的费用，`unpriced_calls` 统计未设置单价的调用次数。

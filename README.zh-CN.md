@@ -67,9 +67,9 @@ fieldnote --out runs/attention
 
 追问会沿用书架、研究笔记和上一版回答，结果另存为 `report-2.html` 和 `report-2.md`。第一版仍可通过 `/open 1` 打开。
 
-默认预算是 **1 元人民币**，按工作目录累计估算已知单价的模型费用。如果首轮已用 0.90 元，输入 `/budget 1.50` 后还剩约 0.60 元可用。实际扣费以服务商为准。
+每个工作目录的默认预算为 **1 元人民币**。如果 `/history` 显示累计估算费用为 0.90 元，输入 `/budget 1.50` 后，下一轮还可用 0.60 元。
 
-下次运行 `fieldnote --out runs/attention` 就能回到这个目录。输入 `/resume` 续跑未完成的任务，`/help` 查看命令。换主题时请换一个目录，每个目录同时只运行一个任务。
+再次运行 `fieldnote --out runs/attention` 即可回到这个目录。输入 `/resume` 从上次保存的位置继续，`/help` 查看命令。并行调研时，每个任务使用独立目录。
 
 ## 阅读与导出
 
@@ -77,10 +77,10 @@ fieldnote --out runs/attention
 | --- | --- |
 | 正文引用 | 查看本处引用的材料，切换到同一篇论文的其他片段，或打开论文主页和 PDF。 |
 | 文献索引 | 按章节、标题、会议、年份或书架编号筛选。点击章号可以回到该章第一次讨论这篇论文的位置。 |
-| 待读 | 阅读时标记论文。点击「待读」，再点「导出 RIS」，即可将当前筛选结果导入 Zotero。刷新或关闭页面前请先导出。 |
+| 待读 | 标记保存在当前页面。点击「待读」查看选中的论文，刷新或关闭页面前点「导出 RIS」保存清单。 |
 | 打印 / PDF | 打印报告或另存为 PDF，包含完整参考文献。 |
 
-RIS 使用书架中已有的题录信息。导入后可补齐缺失的作者和发表记录。核对关键结果时，可以从引用片段回到论文的实验设置和原始表格。
+RIS 文件包含书架中已有的标题、作者、发表信息、DOI 和论文链接，可直接导入 Zotero。
 
 ## 在脚本里运行
 
@@ -97,7 +97,7 @@ fieldnote "对比这些方法的邻居聚合规则。" --out runs/graphs --follo
 fieldnote --out runs/graphs --render 1
 ```
 
-如果任务中途停止，用 `fieldnote --out runs/graphs --resume --budget 1.50` 继续。无人值守运行时请提前设置密钥环境变量。
+用 `fieldnote --out runs/graphs --resume --budget 1.50` 从上次保存的位置继续调研。
 
 `--turns` 限制本次运行的模型调用总次数，默认 24 次，各阶段共用。按会议、年份、标识符检索及 Python 用法见[检索指南](docs/search.md#中文速查)。
 
@@ -116,19 +116,23 @@ fieldnote --base-url http://localhost:8000/v1 --model my-model --price 0,0 --out
 fieldnote --screen-base-url http://localhost:8000/v1 --screen-model my-model --screen-price 0,0 --out runs/hybrid
 ```
 
-将 `my-model` 换成服务端提供的模型名。Fieldnote 会自动补齐 `/chat/completions`，已包含该路径时不会重复追加。服务需支持 JSON 模式，调研与写作还会调用工具。
+将 `my-model` 换成服务端的模型名。Fieldnote 向 `<base-url>/chat/completions` 发送请求。三个阶段都使用 JSON 模式，调研与写作还会调用工具。
 
 | 阶段 | 模型选项 | 负责的工作 |
 | --- | --- | --- |
 | 调研 | `--research-model` | 检索、阅读、检查覆盖范围、直接回答简短追问 |
 | 初筛 | `--screen-model` | 分批对照原问题判断候选论文的相关性与贡献 |
-| 写作 | `--write-model` | 组织提纲、撰写章节、核查证据、生成导读和最终交稿 |
+| 写作 | 组织提纲、撰写章节和导读、核对引用与实验结果 |
 
-`--base-url`、`--api-key`、`--model` 和 `--price` 是全局选项。给任一选项加上 `research-`、`screen-` 或 `write-` 前缀即可单独设置该阶段。所有选项都支持对应的环境变量，例如 `FIELDNOTE_BASE_URL`、`FIELDNOTE_MODEL`、`FIELDNOTE_WRITE_API_KEY`。命令行选项优先于同名环境变量。续跑或追问时请沿用原配置。
+用 `--base-url`、`--api-key`、`--model` 和 `--price` 配置整个流程。加上阶段前缀就能单独设置其中一项。例如，`--write-base-url` 可以把写作交给另一个服务。
 
-推荐通过 `FIELDNOTE_API_KEY` 提供密钥，避免密钥留在命令历史中。单独更换某阶段的服务地址后，如需认证，请为它单独设置密钥。自定义服务未配密钥时不发送认证头。`DEEPSEEK_API_KEY` 仅用于 DeepSeek 官方接口。
+经常使用同一套配置时，可以在终端设置环境变量 `FIELDNOTE_BASE_URL`、`FIELDNOTE_API_KEY` 和 `FIELDNOTE_MODEL`。使用同一服务地址的阶段共享密钥，也可以用 `FIELDNOTE_WRITE_API_KEY` 单独设置写作密钥。`DEEPSEEK_API_KEY` 对应 DeepSeek 官方接口。命令行选项优先于同名环境变量。
 
-**费用估算。** 两个内置 DeepSeek 模型已有参考单价。其他模型可用 `--write-price 3,12` 这样的选项设置每百万输入、输出 token 的人民币单价。仅当地址和模型相同时才继承全局单价。免费模型可设为 `0,0`。未配置单价的调用会在 `--metrics` 中标为 `unpriced_calls`，不计入人民币预算。所有模型都受轮数限制。
+### 查看用量
+
+Fieldnote 根据各服务返回的 token 数估算费用。两个内置 DeepSeek 模型已有参考单价。以自定义写作模型为例，`--write-price 3,12` 表示每百万输入 token 3 元，每百万输出 token 12 元。免费本地推理可设为 `0,0`。
+
+`--budget` 累计已知单价的模型费用，`--turns` 统计所有模型的调用次数。运行 `fieldnote-search --metrics --out runs/mixed`，可查看累计估算费用 `estimated_cny` 和未设置单价的调用次数 `unpriced_calls`。
 
 ## Agent 怎么调研
 
@@ -137,7 +141,7 @@ fieldnote --screen-base-url http://localhost:8000/v1 --screen-model my-model --s
 3. **读到方法和实验。** 按章节或关键词定位公式、算法和实验，也可以按页提取 PDF 表格。写作期间还能回查原文。
 4. **生成阅读版。** 将论文编号与发表信息、原文片段和讨论位置对应起来，从同一份原稿导出 Markdown 和 HTML。
 
-可用来源包括 Semantic Scholar、arXiv、OpenAlex、Crossref、DBLP、OpenReview、Hugging Face Papers，以及 ACL Anthology、CVF、PMLR 的会议目录。覆盖范围受全文可用性与预算影响。
+Fieldnote 检索 Semantic Scholar、arXiv、OpenAlex、Crossref、DBLP、OpenReview、Hugging Face Papers，以及 ACL Anthology、CVF、PMLR 的会议目录。
 
 <details>
 <summary><strong>工作目录与隐私</strong></summary>
@@ -150,7 +154,7 @@ fieldnote --screen-base-url http://localhost:8000/v1 --screen-model my-model --s
 | `session.json`、`retrieval.jsonl`、`reads.log` | 模型调用、费用估算、检索尝试和缓存活动 |
 | `papers/`、`notes/` | 缓存的正文、PDF 和 Agent 笔记 |
 
-学术服务会收到检索词或论文标识符。各阶段使用的模型服务会收到相应的问题、笔记和检索材料。请妥善保管工作目录和密钥，分享 HTML 前检查其中的原文片段。
+学术索引接收检索词或论文标识符。各阶段的模型服务接收相应的问题、笔记和论文片段。离线 HTML 报告内嵌引用的原文片段。工作目录中的文件不保存 API 密钥。
 
 </details>
 

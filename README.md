@@ -65,9 +65,11 @@ Which methods preserve exact attention? Walk through their algorithms and equati
 /quit
 ```
 
-The first report stays in place. A follow-up reuses the library, notes and previous answer, then writes `report-2.html` and `report-2.md`. The default **¥1.00 CNY** budget covers estimated usage of priced models across the workspace. If you have spent ¥0.90, setting `/budget 1.50` leaves about ¥0.60. Actual billing may differ.
+A follow-up reuses the library, notes and previous answer. Fieldnote saves it as `report-2.html` and `report-2.md`. Use `/open 1` to return to the first report.
 
-Return with `fieldnote --out runs/attention`. Use `/resume` for unfinished work, `/help` for commands, and a fresh directory for a different topic. Run one process per directory.
+Each workspace starts with a **¥1.00 CNY** budget. If `/history` shows ¥0.90 in estimated usage, `/budget 1.50` leaves ¥0.60 for the next question.
+
+Run `fieldnote --out runs/attention` to return to this workspace. Use `/resume` to continue a run and `/help` to list commands. Give each concurrent task its own directory.
 
 ## Read and export
 
@@ -78,7 +80,7 @@ Return with `fieldnote --out runs/attention`. Use `/resume` for unfinished work,
 | 待读 · Reading list | Mark papers while reading. Click **待读**, then **导出 RIS** to export the visible results for Zotero. The selection lasts until you reload or close the page. |
 | 打印 / PDF | Print the report with its full bibliography. |
 
-RIS includes the metadata available on the shelf. Check missing authors and publication details after import. For important results, compare the cited passage with the experiment and its original table.
+The RIS export uses the titles, authors, publication details, DOIs and links on your shelf.
 
 ## Run from a script
 
@@ -95,13 +97,13 @@ fieldnote "Compare the aggregation rules in the cited methods." --out runs/graph
 fieldnote --out runs/graphs --render 1
 ```
 
-If a run stops early, continue with `fieldnote --out runs/graphs --resume --budget 1.50`.
+Resume from the last saved step with `fieldnote --out runs/graphs --resume --budget 1.50`.
 
 `--turns` limits model calls per invocation across all stages (default 24). See the [search guide](docs/search.md) for venue filters, dates, identifiers, caching and Python examples.
 
 ## Choose models
 
-The default is `deepseek-flash`. Keep the existing DeepSeek setup, switch the whole run with `--model`, or override a single stage.
+Fieldnote uses `deepseek-flash` for all three stages by default. Set `--model` once for the whole run or pick a model for each stage.
 
 ```bash
 # Use the default for research and screening, then write with Pro
@@ -114,7 +116,7 @@ fieldnote --base-url http://localhost:8000/v1 --model my-model --price 0,0 --out
 fieldnote --screen-base-url http://localhost:8000/v1 --screen-model my-model --screen-price 0,0 --out runs/hybrid
 ```
 
-Replace `my-model` with the name served by your endpoint. Fieldnote appends `/chat/completions` once. The server must support JSON mode. Research and writing also use tool calls.
+Replace `my-model` with the model name your server exposes. Fieldnote sends requests to `<base-url>/chat/completions`. All stages use JSON mode. Research and writing also use tool calls.
 
 | Stage | Model option | Work |
 | --- | --- | --- |
@@ -122,11 +124,15 @@ Replace `my-model` with the name served by your endpoint. Fieldnote appends `/ch
 | Screening | `--screen-model` | Assess candidates against the question in independent batches |
 | Writing | `--write-model` | Outline, chapters, evidence checks, introductions and final delivery |
 
-Use `--base-url`, `--api-key`, `--model` and `--price` globally or prefix any of them with `research-`, `screen-` or `write-`. Every setting has an environment variable, such as `FIELDNOTE_BASE_URL`, `FIELDNOTE_MODEL` or `FIELDNOTE_WRITE_API_KEY`. A flag overrides its matching variable. Repeat the settings when resuming or following up.
+Set the service with `--base-url`, `--api-key`, `--model` and `--price`. Add a stage prefix to override one setting. For example, `--write-base-url` routes writing to a second service.
 
-Prefer `FIELDNOTE_API_KEY` over a command-line key to keep it out of shell history. A different endpoint needs its own key if it requires authentication. Keyless servers receive no bearer token. `DEEPSEEK_API_KEY` is only used for the official DeepSeek endpoint.
+For repeated runs, set `FIELDNOTE_BASE_URL`, `FIELDNOTE_API_KEY` and `FIELDNOTE_MODEL` in your shell. Each stage can use its own key, such as `FIELDNOTE_WRITE_API_KEY`. Fieldnote shares a key across stages with the same endpoint. `DEEPSEEK_API_KEY` selects the key for the official DeepSeek service. Command-line flags take precedence over matching environment variables.
 
-**Costs.** Fieldnote includes estimates for the two built-in DeepSeek models. Set other rates in CNY per million input and output tokens, for example `--write-price 3,12`. Rates apply to the same endpoint and model. Use `0,0` for free inference. Without a rate, Fieldnote flags the calls in `--metrics` as `unpriced_calls`. The CNY budget covers priced calls only. The turn limit applies to every model.
+### Estimate usage
+
+Fieldnote estimates costs from the token counts each service returns. It includes rates for both built-in DeepSeek models. For a custom writer, `--write-price 3,12` sets ¥3 per million input tokens and ¥12 per million output tokens. Use `0,0` for free local inference.
+
+`--budget` tracks the total for priced calls. `--turns` counts every call. Run `fieldnote-search --metrics --out runs/mixed` to see the estimate in `estimated_cny` and the number of calls without a rate in `unpriced_calls`.
 
 ## How Fieldnote researches a topic
 
@@ -135,7 +141,7 @@ Prefer `FIELDNOTE_API_KEY` over a command-line key to keep it out of shell histo
 3. **Read the methods.** It can look up equations, algorithms, experimental sections and PDF tables, then request more passages during drafting.
 4. **Publish locally.** The renderer connects paper IDs to publication metadata, excerpts and chapter links. Markdown and HTML come from the same draft.
 
-Sources include Semantic Scholar, arXiv, OpenAlex, Crossref, DBLP, OpenReview, Hugging Face Papers and proceedings from ACL Anthology, CVF and PMLR. Access to papers and available budget affect coverage.
+Fieldnote searches Semantic Scholar, arXiv, OpenAlex, Crossref, DBLP, OpenReview, Hugging Face Papers and proceedings from ACL Anthology, CVF and PMLR.
 
 <details>
 <summary><strong>Workspace files and privacy</strong></summary>
@@ -148,7 +154,7 @@ Sources include Semantic Scholar, arXiv, OpenAlex, Crossref, DBLP, OpenReview, H
 | `session.json`, `retrieval.jsonl`, `reads.log` | Model calls, usage, search attempts and cache activity |
 | `papers/`, `notes/` | Cached text, PDFs and agent notes |
 
-Public indexes receive search terms or paper IDs. The model services you choose receive the questions, notes and retrieved material needed for their stages. Keep workspace files and keys private. Check embedded excerpts before sharing an HTML report.
+Academic indexes receive search terms or paper IDs. Each model service receives the questions, notes and paper excerpts used in its stage. The offline HTML report embeds cited passages. API keys stay out of the workspace files.
 
 </details>
 

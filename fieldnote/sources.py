@@ -43,20 +43,20 @@ def reading_log(lib, version, ids):
                 locations[str(args["paper"])].append("PDF 第 " + str(args["page"]) + " 页")
     lines = [
         "# 阅读清单",
-        "按报告中的引用顺序排列。列出截至这一版曾返回给模型的材料。正文位置是阅读工具的段号。是否支持具体论断仍需查看原文。",
+        "论文按首次引用顺序排列。每条列出截至本版读过的摘要、章节和段落，序号对应阅读工具中的段号。",
     ]
     for n, k in enumerate(ids, 1):
         p = lib.papers.get(k)
         if not p:
             lines.append(f"{n}. 未知编号 {k}")
             continue
-        where = "、".join(dict.fromkeys(locations[k])) or "未返回摘要或正文，仅有题录"
+        where = "、".join(dict.fromkeys(locations[k])) or "题录"
         lines.append(f"{n}. [{p['title']}](<{link(p)}>)  \n   {where}")
     (lib.root / f"sources{suffix}.md").write_text("\n\n".join(lines) + "\n", encoding="utf8")
     if "screen" in session:
         notes = session["screen"]
         shown = {k for c in session["calls"] for k in c.get("screen", [])}
-        lines = ["# 候选论文初筛", f"本轮留下 {len(notes)} 条判断。初筛建议可在深入阅读后调整。"]
+        lines = ["# 候选论文初筛", f"共 {len(notes)} 条初筛意见，按书架编号排列。"]
         for k, p in lib.papers.items():
             level = "摘要" if k in screened else "题录" if k in shown else "未送初筛"
             decision = notes.get(k, "无初筛结论")
