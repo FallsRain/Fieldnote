@@ -2,7 +2,6 @@
 
 import getpass
 import math
-import os
 import sys
 import webbrowser
 from pathlib import Path
@@ -10,6 +9,7 @@ from pathlib import Path
 from .agent import run
 from .gateway import search
 from .library import Library, clean, link
+from .models import configured_models, spend
 from .publication import label
 from .reader import read
 from .workspace import completed, selected, session, suffix
@@ -30,7 +30,7 @@ def status(root, budget, history=False):
     n = completed(root)
     pending = session(root, n + 1)
     last = pending or session(root, n)
-    print(f"  {root}  ·  {n} 份报告  ·  估算 ¥{last.get('cost', 0):.4f} / ¥{budget:.2f}")
+    print(f"  {root}  ·  {n} 份报告  ·  估算 {spend(last)} / ¥{budget:.2f}")
     if history:
         for v in range(1, n + 1):
             row = session(root, v)
@@ -91,16 +91,22 @@ def research(args, question=None, *, follow=False, key=None):
     ready = finished.get("role") == "assistant" and not finished.get("tool_calls")
     if not ready and previous.get("cost", 0) >= args.budget:
         raise ValueError("已达到累计预算。可提高 --budget 或在会话内使用 /budget。")
-    if not ready and not key:
-        key = os.environ.get("DEEPSEEK_API_KEY")
-        if not key and sys.stdin.isatty():
+    models = configured_models(args, key)
+    writing_only = args.turns == 1 or "writing" in pending
+    active = [models["write"]] if writing_only else models.values()
+    if not ready and any(m.deepseek and not m.api_key for m in active):
+        if sys.stdin.isatty():
             key = getpass.getpass("DeepSeek API key: ").strip()
         if not key:
             raise ValueError("生成报告需要 DEEPSEEK_API_KEY。检索和查看书架无需密钥。")
+        models = configured_models(args, key)
     try:
-        run(question, args.out, key, args.budget, args.turns, args.model, follow and n > 0)
+        run(question, args.out, budget=args.budget, turns=args.turns, follow=follow and n > 0, models=models)
     except Exception as exc:
-        message = str(exc).replace(key, "***") if key else str(exc)
+        message = str(exc)
+        for client in models.values():
+            if client.api_key:
+                message = message.replace(client.api_key, "***")
         raise ValueError(f"{type(exc).__name__} · {message[:300]}") from None
     return key
 
@@ -110,7 +116,7 @@ def interact(args):
     key = None
     print("\n  Fieldnote   /   学术调研\n")
     status(root, args.budget)
-    print("  输入问题开始调研或追问（DeepSeek）。免密钥检索可试 /search graph learning")
+    print("  输入问题开始调研或追问。免密钥检索可试 /search graph learning")
     print("  /local 查书架   /history 历史   /open 打开报告   /help 帮助   /quit 退出")
     while True:
         try:

@@ -8,11 +8,11 @@
 
 **从一个问题开始调研，读到感兴趣的地方，就翻回论文原文。**
 
-[English](README.md) · **简体中文**　|　[快速开始](#快速开始) · [报告截图](docs/report.png) · [检索接口](docs/search.md#中文速查)
+[English](README.md) · **简体中文**　|　[快速开始](#快速开始) · [配置模型](#配置模型) · [报告截图](docs/report.png) · [检索接口](docs/search.md#中文速查)
 
 </div>
 
-Fieldnote 是面向 AI 研究的命令行调研助手。用中文或英文提问，它会检索学术网站、追踪引用、选读原文，生成一份可以离线阅读的**中文调研报告**。查论文无需模型密钥，写报告和追问使用 DeepSeek。
+Fieldnote 是面向 AI 研究的命令行调研助手。用中文或英文提问，它会检索学术网站、追踪引用、选读原文，生成一份可以离线阅读的**中文调研报告**。查论文无需模型密钥。自动调研默认使用 DeepSeek，也可接入兼容 OpenAI Chat Completions 的服务。
 
 > 微调大模型时，研究者怎么决定哪些样本值得保留？如果把选择的粒度缩小到单个词元，方法会有什么变化？
 
@@ -33,7 +33,7 @@ fieldnote --out runs/attention
 
 ### 先查一篇论文
 
-在新目录的 `fieldnote ›` 提示符下，依次输入下面几行。整个过程无需 DeepSeek 密钥。
+在新目录的 `fieldnote ›` 提示符下，依次输入下面几行。整个过程无需模型密钥。
 
 ```text
 /search https://arxiv.org/abs/1706.03762
@@ -46,7 +46,7 @@ fieldnote --out runs/attention
 
 ### 以这篇论文为起点调研
 
-在同一个提示符下直接输入问题。首次需要模型时，终端会隐藏密钥输入。也可以提前设置环境变量 `DEEPSEEK_API_KEY`。
+在同一个提示符下直接输入问题。默认配置会读取环境变量 `DEEPSEEK_API_KEY`，未设置时可在终端隐藏输入密钥。
 
 ```text
 从 @1 开始，大家是怎么降低注意力计算成本的？介绍主要路线和最近的工作。
@@ -67,7 +67,7 @@ fieldnote --out runs/attention
 
 追问会沿用书架、研究笔记和上一版回答，结果另存为 `report-2.html` 和 `report-2.md`。第一版仍可通过 `/open 1` 打开。
 
-默认预算是 **1 元人民币**，按工作目录累计估算模型用量。如果首轮已用 0.90 元，输入 `/budget 1.50` 后还剩约 0.60 元可用。实际扣费以服务商为准。
+默认预算是 **1 元人民币**，按工作目录累计估算已知单价的模型费用。如果首轮已用 0.90 元，输入 `/budget 1.50` 后还剩约 0.60 元可用。实际扣费以服务商为准。
 
 下次运行 `fieldnote --out runs/attention` 就能回到这个目录。输入 `/resume` 续跑未完成的任务，`/help` 查看命令。换主题时请换一个目录，每个目录同时只运行一个任务。
 
@@ -99,7 +99,36 @@ fieldnote --out runs/graphs --render 1
 
 如果任务中途停止，用 `fieldnote --out runs/graphs --resume --budget 1.50` 继续。无人值守运行时请提前设置密钥环境变量。
 
-`--model` 默认为 `deepseek-flash`，也可以选 `deepseek-v4-pro`。`--turns` 控制本次运行允许的模型调用次数，默认 24 次，包含初筛与写作。按会议、年份、标识符检索及 Python 用法见[检索指南](docs/search.md#中文速查)。
+`--turns` 限制本次运行的模型调用总次数，默认 24 次，各阶段共用。按会议、年份、标识符检索及 Python 用法见[检索指南](docs/search.md#中文速查)。
+
+## 配置模型
+
+默认使用 `deepseek-flash`。用 `--model` 切换整个流程的模型，也可以只换其中一个阶段。
+
+```bash
+# 调研和初筛沿用默认模型，写作使用 Pro
+fieldnote "注意力机制如何扩展到长序列？" --write-model deepseek-v4-pro --out runs/mixed
+
+# 全程使用本地 Chat Completions 服务
+fieldnote --base-url http://localhost:8000/v1 --model my-model --price 0,0 --out runs/local
+
+# 只把初筛交给本地模型
+fieldnote --screen-base-url http://localhost:8000/v1 --screen-model my-model --screen-price 0,0 --out runs/hybrid
+```
+
+将 `my-model` 换成服务端提供的模型名。Fieldnote 会自动补齐 `/chat/completions`，已包含该路径时不会重复追加。服务需支持 JSON 模式，调研与写作还会调用工具。
+
+| 阶段 | 模型选项 | 负责的工作 |
+| --- | --- | --- |
+| 调研 | `--research-model` | 检索、阅读、检查覆盖范围、直接回答简短追问 |
+| 初筛 | `--screen-model` | 分批对照原问题判断候选论文的相关性与贡献 |
+| 写作 | `--write-model` | 组织提纲、撰写章节、核查证据、生成导读和最终交稿 |
+
+`--base-url`、`--api-key`、`--model` 和 `--price` 是全局选项。给任一选项加上 `research-`、`screen-` 或 `write-` 前缀即可单独设置该阶段。所有选项都支持对应的环境变量，例如 `FIELDNOTE_BASE_URL`、`FIELDNOTE_MODEL`、`FIELDNOTE_WRITE_API_KEY`。命令行选项优先于同名环境变量。续跑或追问时请沿用原配置。
+
+推荐通过 `FIELDNOTE_API_KEY` 提供密钥，避免密钥留在命令历史中。单独更换某阶段的服务地址后，如需认证，请为它单独设置密钥。自定义服务未配密钥时不发送认证头。`DEEPSEEK_API_KEY` 仅用于 DeepSeek 官方接口。
+
+**费用估算。** 两个内置 DeepSeek 模型已有参考单价。其他模型可用 `--write-price 3,12` 这样的选项设置每百万输入、输出 token 的人民币单价。仅当地址和模型相同时才继承全局单价。免费模型可设为 `0,0`。未配置单价的调用会在 `--metrics` 中标为 `unpriced_calls`，不计入人民币预算。所有模型都受轮数限制。
 
 ## Agent 怎么调研
 
@@ -121,7 +150,7 @@ fieldnote --out runs/graphs --render 1
 | `session.json`、`retrieval.jsonl`、`reads.log` | 模型调用、费用估算、检索尝试和缓存活动 |
 | `papers/`、`notes/` | 缓存的正文、PDF 和 Agent 笔记 |
 
-学术服务会收到检索词或论文标识符。生成报告时，DeepSeek 会收到问题、笔记和检索材料。请妥善保管工作目录和密钥，分享 HTML 前检查其中的原文片段。
+学术服务会收到检索词或论文标识符。各阶段使用的模型服务会收到相应的问题、笔记和检索材料。请妥善保管工作目录和密钥，分享 HTML 前检查其中的原文片段。
 
 </details>
 
@@ -129,4 +158,4 @@ fieldnote --out runs/graphs --render 1
 
 在仓库根目录运行 `python -m unittest discover -s tests -v`。离线测试使用临时书架和模拟模型响应，无需密钥。
 
-[交互入口](fieldnote/console.py) · [Agent 主循环](fieldnote/agent.py) · [研究笔记](fieldnote/research.py) · [原文阅读](fieldnote/reader.py) · [报告写作](fieldnote/writing.py) · [HTML 模板](fieldnote/report.html)
+[交互入口](fieldnote/console.py) · [模型配置](fieldnote/models.py) · [Agent 主循环](fieldnote/agent.py) · [研究笔记](fieldnote/research.py) · [原文阅读](fieldnote/reader.py) · [报告写作](fieldnote/writing.py) · [HTML 模板](fieldnote/report.html)

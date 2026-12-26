@@ -4,9 +4,8 @@ import re
 from collections import defaultdict
 from datetime import date
 
-import requests
-
 from .library import cache_stem, clean, save
+from .models import capacity, spend
 from .reader import read
 from .research import notes_for
 from .review import CITE, recover, verify
@@ -116,7 +115,8 @@ def reading_request(target, papers):
     return dict(args, papers=papers, start=number("start", 1), chars=min(number("chars", 2400), 12000))
 
 
-def compose(lib, state, path, model, key, budget, turns, pin, pout, read_tool=None):
+def compose(lib, state, path, writer, budget, turns, read_tool=None):
+    pin, pout = writer.rates
     work = state.setdefault("writing", {"parts": []})
     parts = work["parts"]
     question = state["question"]
@@ -145,29 +145,19 @@ def compose(lib, state, path, model, key, budget, turns, pin, pout, read_tool=No
             # Future work is a soft reservation. Avoid truncating a long chapter
             # when the current request alone still fits under the hard ceiling.
             reserve = min(reserve, max(0, left - cost - 9500 * pout))
-        limit = min(cap, int((left - reserve - cost) / pout))
+        limit = capacity(left - reserve - cost, pout, cap)
         if optional and (limit < 900 or turns_left() < 1):
             return "{}"
         if limit < 900 or turns_left() < 1:
             save(path, state)
             raise ValueError("已保存提纲和完成章节，请提高累计预算或轮数后续写。")
-        print(f"{stage} · 已估算 ¥{state['cost']:.4f}", flush=True)
-        payload = dict(model=model, max_tokens=limit, thinking={"type": "disabled"},
-                       messages=[dict(role="system", content=instruction), dict(role="user", content=text)])
-        if allow_read:
-            payload["tools"] = [read_tool]
-        if as_json:
-            payload["response_format"] = {"type": "json_object"}
-        response = requests.post("https://api.deepseek.com/chat/completions", json=payload,
-                                 headers={"Authorization": "Bearer " + key}, timeout=(10, 300),
-                                 allow_redirects=False)
-        response.raise_for_status()
-        result = response.json()
-        usage = result["usage"]
-        state["cost"] += (usage["prompt_tokens"] * pin + usage["completion_tokens"] * pout) / 1e6
-        state["calls"].append(dict(model=model, stage=stage, usage=usage))
+        print(f"{stage} · {writer.model} · 已估算 {spend(state)}", flush=True)
+        messages = [dict(role="system", content=instruction), dict(role="user", content=text)]
+        choice = writer.chat(
+            state, "write", messages, limit, stage=stage, as_json=as_json,
+            tools=[read_tool] if allow_read else None,
+        )
         save(path, state)
-        choice = result["choices"][0]
         if allow_read and choice["message"].get("tool_calls"):
             requests_to_read = []
             for call in choice["message"]["tool_calls"]:
@@ -184,9 +174,10 @@ def compose(lib, state, path, model, key, budget, turns, pin, pout, read_tool=No
             raise ValueError("本节未完成，已保留此前章节和中断原稿。")
         return answer
 
+    per_chapter = 6000 * pout + 11000 * pin
     if "plan" not in work:
         room = max(1, turns_left() - 4)
-        room = min(room, max(1, int((budget - state["cost"]) * 1e6 / (6000 * pout + 11000 * pin)) - 1))
+        room = max(1, capacity((budget - state["cost"]) * 1e6, per_chapter, room + 1) - 1)
         raw = ask("组织研究问题", PLAN, dict(question=question, research_notes=notes_for(state), candidates=choices, 当前年份=date.today().year, 最多章节数=room),
                   11000 * pout, True)
         plan = json.loads(raw)
@@ -203,11 +194,10 @@ def compose(lib, state, path, model, key, budget, turns, pin, pout, read_tool=No
     plan = work["plan"]
     chapters = plan["chapters"]
     if not parts and "coverage" not in work:
-        per_chapter = 6000 * pout + 11000 * pin
         remaining = (budget - state["cost"]) * 1e6
         reserve = (len(chapters) + 1) * per_chapter
         # Leave one call for the overview and one for targeted verification when possible.
-        room = min(turns_left() - 2, max(len(chapters), int(remaining / per_chapter) - 2))
+        room = min(turns_left() - 2, max(len(chapters), capacity(remaining, per_chapter, turns_left()) - 2))
         if room > len(chapters):
             room -= 1  # Reserve another call for evidence review before adding a chapter.
         work["coverage"] = recover(plan, choices, state, ask, room, reserve, is_trends)
@@ -378,10 +368,10 @@ def compose(lib, state, path, model, key, budget, turns, pin, pout, read_tool=No
     final_parts = [checked.get(str(i)) or part for i, part in enumerate(parts)]
     if turns_left() > 1 and "verification" not in work and not work.get("overview"):
         reserve = 4000 * pout + pin * (7000 + sum(len(t.encode()) for t in final_parts) // 2)
-        room = int(((budget - state["cost"]) * 1e6 - reserve - 2400 * pout) / pin) - 4000
+        room = capacity((budget - state["cost"]) * 1e6 - reserve - 2400 * pout, pin, 79000) - 4000
         if room > 0:
             final_parts, audit = verify(final_parts, lambda i: materials(chapters[i]), ask,
-                                        min(75000, room), reserve)
+                                        room, reserve)
             work["verification"] = audit
             for i, part in enumerate(final_parts):
                 if part != parts[i]:

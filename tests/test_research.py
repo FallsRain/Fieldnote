@@ -31,7 +31,7 @@ class Research(unittest.TestCase):
     @patch("fieldnote.agent.enrich")
     @patch("fieldnote.library.Library.trace")
     @patch("fieldnote.library.Library.search")
-    @patch("fieldnote.agent.requests.post")
+    @patch("fieldnote.models.requests.post")
     def test_from_survey_to_original(self, post, search, trace, enrich):
         def index(q, **kwargs):
             return self.lib.view({"sampling":["2"],"sampling survey":["1"],
@@ -89,7 +89,7 @@ class Research(unittest.TestCase):
         self.assertIn("Opening",(self.path / "report.md").read_text("utf8"))
 
     @patch("fieldnote.agent.enrich")
-    @patch("fieldnote.agent.requests.post")
+    @patch("fieldnote.models.requests.post")
     def test_short_budget_keeps_final_turn(self, post, enrich):
         state = dict(question="brief", screen={"2":"精读"}, pending={}, calls=[], cost=0,
                      messages=[dict(role="system",content="test"),dict(role="user",content="brief")])

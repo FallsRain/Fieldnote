@@ -4,6 +4,7 @@ import sys
 
 from .agent import export_report
 from .console import interact, research
+from .models import DEFAULT_MODEL, PHASES
 
 
 def main():
@@ -16,9 +17,16 @@ def main():
     mode.add_argument("--follow", action="store_true", help="从上次记录追问，保留原稿")
     mode.add_argument("--resume", action="store_true", help="直接续跑目录中未完成的问题或追问")
     cli.add_argument("--out", default="study", help="工作目录，默认 study")
-    cli.add_argument("--budget", type=float, default=1.0, help="累计估算上限，人民币")
+    cli.add_argument("--budget", type=float, default=1.0, help="已知单价的模型累计估算上限，人民币")
     cli.add_argument("--turns", type=int, default=24, help="本次运行的模型调用上限")
-    cli.add_argument("--model", choices=["deepseek-flash", "deepseek-v4-pro"], default="deepseek-flash")
+    for phase, label in [("", "默认"), *PHASES.items()]:
+        prefix = f"--{phase}-" if phase else "--"
+        group = cli.add_argument_group(label + "模型" + ("（未指定时继承默认配置）" if phase else ""))
+        group.add_argument(prefix + "model", metavar="NAME", help="模型名称" if phase else f"默认 {DEFAULT_MODEL}")
+        group.add_argument(prefix + "base-url", metavar="URL", help="兼容 Chat Completions 的服务地址")
+        env = "FIELDNOTE_" + (phase.upper() + "_" if phase else "") + "API_KEY"
+        group.add_argument(prefix + "api-key", metavar="KEY", help=f"建议使用环境变量 {env}")
+        group.add_argument(prefix + "price", metavar="IN,OUT", help="每百万 token 的输入,输出单价（元）")
     args = cli.parse_args()
     if not math.isfinite(args.budget) or args.budget <= 0 or args.turns < 1:
         cli.error("预算、轮数必须为正")

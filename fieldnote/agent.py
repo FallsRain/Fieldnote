@@ -1,12 +1,11 @@
-"""One model; the model chooses its next tool or writes Markdown."""
+"""The research loop chooses tools, screens papers and hands the evidence to the writer."""
 
 import json
 import re
 from datetime import date
 
-import requests
-
 from .library import Library, arxiv_id, clean, link, save
+from .models import DEFAULT_MODEL, PHASES, Model, capacity, spend
 from .publication import enrich, inline_names, label, method_names
 from .reader import figure, read
 from .research import REVIEW, expand, notes_for, record_note, reflection, survey_leads, update
@@ -236,7 +235,7 @@ def candidates(result):
                 yield str(row[0])
 
 
-def run(question, folder, key, budget=1.0, turns=24, model="deepseek-flash", follow=False):
+def run(question, folder, key=None, budget=1.0, turns=24, model=DEFAULT_MODEL, follow=False, *, models=None):
     lib = Library(folder)
     request = question
     question = selected(request, lib.papers)
@@ -301,7 +300,14 @@ def run(question, folder, key, budget=1.0, turns=24, model="deepseek-flash", fol
     msgs = state["messages"]
     notes = state.setdefault("screen", {})
     pending = state.setdefault("pending", {})
-    pin, pout = {"deepseek-flash": (2, 8), "deepseek-v4-pro": (9, 27)}[model]
+    if models is None:
+        models = dict.fromkeys(PHASES, Model(model, api_key=key))
+    pin, pout = models["research"].rates
+    screen_in, screen_out = models["screen"].rates
+    write_in, write_out = models["write"].rates
+    unpriced = sorted({m.model for m in models.values() if m.price is None})
+    if unpriced:
+        print(f"未设置单价的模型（{'、'.join(unpriced)}）只受轮数限制，费用不计入预算。", flush=True)
     while True:
         if research.get("queue"):
             expand(lib, state, path, invoke, candidates)
@@ -311,7 +317,7 @@ def run(question, folder, key, budget=1.0, turns=24, model="deepseek-flash", fol
             idx = max(i for i, m in enumerate(msgs) if m["role"] == "assistant")
             last = msgs[idx]
             done = {m.get("tool_call_id") for m in msgs[idx + 1 :]}
-            for call in last.get("tool_calls", []):
+            for call in last.get("tool_calls") or []:
                 if call["id"] in done:
                     continue
                 fn = call["function"]
@@ -374,12 +380,16 @@ def run(question, folder, key, budget=1.0, turns=24, model="deepseek-flash", fol
         left = turns - (len(state["calls"]) - state.get("start", 0))
         # Use the last main turn's measured token density for planning. Keep the
         # byte upper estimate for the actual request's output allowance.
-        previous = next((c for c in reversed(state["calls"]) if c.get("input_bytes")), None)
+        previous = next(
+            (c for c in reversed(state["calls"]) if c.get("input_bytes") and c["usage"].get("prompt_tokens")),
+            None,
+        )
         density = previous["usage"]["prompt_tokens"] / previous["input_bytes"] if previous else 0.5
         projected = int(size * min(1.0, max(0.4, density * 1.4)))
-        reserve = projected * pin + 11000 * pout
+        reserve = projected * write_in + 11000 * write_out
+        review_reserve = 28000 * write_out + 30000 * write_in
         final = left <= 1 or remaining * 1e6 < reserve + size * pin + 900 * pout
-        tools_used = [c["function"]["name"] for msg in msgs for c in msg.get("tool_calls", [])]
+        tools_used = [c["function"]["name"] for msg in msgs for c in (msg.get("tool_calls") or [])]
         enough = ("read" in tools_used or "compose" in tools_used) and notes and not pending
         # Revisit coverage after screening and once more after reading primary work.
         history = research.get("history", [])
@@ -396,7 +406,7 @@ def run(question, folder, key, budget=1.0, turns=24, model="deepseek-flash", fol
             and revisit
             and "writing" not in state
             and left >= 7
-            and remaining * 1e6 > 35000 * pout + 50000 * pin
+            and remaining * 1e6 > review_reserve + 7000 * pout + 20000 * pin
         ):
 
             def find_surveys(q):
@@ -412,48 +422,52 @@ def run(question, folder, key, budget=1.0, turns=24, model="deepseek-flash", fol
                 dict(role="user", content=json.dumps(reflection(state), ensure_ascii=False)),
             ]
             review_size = len(json.dumps(review_context, ensure_ascii=False).encode()) + 1500
-            review_reserve = 28000 * pout + 30000 * pin
             if remaining * 1e6 > review_reserve + review_size * pin + 1800 * pout:
                 reviewing = True
                 context, size, reserve, final = review_context, review_size, review_reserve, False
+        # Once the researcher hands off, use the writer even if only a single answer fits.
+        if enough and "compose" in tools_used and not reviewing:
+            final = True
         if not reviewing and (
             "writing" in state
             or (
                 enough
                 and left >= 4
-                and remaining * 1e6 >= 28000 * pout + 30000 * pin
-                and ("compose" in tools_used or final or remaining <= budget * 0.55)
+                and remaining * 1e6 >= min(reserve, review_reserve)
+                and (final or remaining <= budget * 0.55)
             )
         ):
             report = compose(
                 lib,
                 state,
                 path,
-                model,
-                key,
+                models["write"],
                 budget,
                 turns,
-                pin,
-                pout,
                 next(t for t in TOOLS if t["function"]["name"] == "read"),
             )
             msgs.append(dict(role="assistant", content=report))
             save(path, state)
             break
         batch = {}
-        if not final and pending and not reviewing:
+        if left > 1 and pending and not reviewing:
             # A fresh context prevents earlier guesses from anchoring this screening pass.
-            room = min(105000, (remaining * 1e6 - reserve - 900 * pout) / pin - 6000)
+            funds = remaining * 1e6 - reserve - 900 * screen_out - 6000 * screen_in
+            room = 105000
             for k in pending:
+                room = capacity(funds - 90 * screen_out, screen_in, room)
                 p = lib.papers[k]
                 row = [p["title"], p.get("year"), p.get("abstract") or ""]
                 if not batch and room > 1000 and len(row[2].encode()) > room * 0.8:
                     row[2] = row[2].encode()[: int(room * 0.8)].decode("utf8", "ignore")
-                room -= len(json.dumps(row, ensure_ascii=False).encode()) + 16 + 90 * pout / pin
+                length = len(json.dumps(row, ensure_ascii=False).encode()) + 16
+                funds -= length * screen_in + 90 * screen_out
+                room -= length
                 if room < 0:
                     break
                 batch[k] = row
         if batch:
+            final = False
             context = [
                 dict(role="system", content=SCREEN),
                 dict(role="user", content=question + "\n" + json.dumps(batch, ensure_ascii=False)),
@@ -470,34 +484,25 @@ def run(question, folder, key, budget=1.0, turns=24, model="deepseek-flash", fol
             context.append(
                 dict(role="user", content="请交付完整报告。跳过仅有题录的引用和待核的重复版本。")
             )
-        limit = min(16000, int((remaining * 1e6 - size * pin - (0 if final else reserve)) / pout))
+        phase = "screen" if batch else "write" if final else "research"
+        client = models[phase]
+        rate_in, rate_out = client.rates
+        funds = remaining * 1e6 - size * rate_in - (0 if final else reserve)
+        limit = capacity(funds, rate_out, 2600 if reviewing else 16000)
         if limit < 900:
             raise ValueError("已保存进度，剩余费用上限不足。续跑可指定更高的累计上限。")
         print(
-            f"模型第 {len(state['calls']) + 1} 次调用 · 书架 {len(lib.papers)} 项 · 已估算 ¥{state['cost']:.4f}",
+            f"{PHASES[phase]} · {client.model} · 第 {len(state['calls']) + 1} 次调用 · "
+            f"书架 {len(lib.papers)} 项 · 已估算 {spend(state)}",
             flush=True,
         )
-        payload = dict(model=model, messages=context, thinking={"type": "disabled"}, max_tokens=limit)
         if reviewing:
             print("  → 更新研究笔记并检查遗漏", flush=True)
-            payload["max_tokens"] = min(limit, 2600)
-        if batch or reviewing:
-            payload["response_format"] = {"type": "json_object"}
-        elif not final:
-            payload["tools"] = TOOLS
-        r = requests.post(
-            "https://api.deepseek.com/chat/completions",
-            json=payload,
-            headers={"Authorization": "Bearer " + key},
-            timeout=(10, 300),
-            allow_redirects=False,
+        choice = client.chat(
+            state, phase, context, limit,
+            tools=TOOLS if not (batch or reviewing or final) else None,
+            as_json=bool(batch) or reviewing,
         )
-        r.raise_for_status()
-        answer = r.json()
-        usage = answer["usage"]
-        state["calls"].append(dict(model=model, usage=usage))
-        state["cost"] += (pin * usage["prompt_tokens"] + pout * usage["completion_tokens"]) / 1e6
-        choice = answer["choices"][0]
         msg = choice["message"]
         if reviewing:
             state["calls"][-1]["stage"] = "检查研究覆盖"
@@ -543,7 +548,7 @@ def run(question, folder, key, budget=1.0, turns=24, model="deepseek-flash", fol
     shown.update(k for step in research.get("expansions", []) for k in step["ids"])
     print(
         f"缓存 {len(lib.papers)} · 候选 {len(shown & lib.papers.keys())} · 初筛 {len(notes)} · "
-        f"引用 {len(ids)} 篇 · 估算 ¥{state['cost']:.4f} · {target}"
+        f"引用 {len(ids)} 篇 · 估算 {spend(state)} · {target}"
     )
 
 

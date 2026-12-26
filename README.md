@@ -8,11 +8,11 @@
 
 **Explore a field. Open the passage behind a claim. Keep the papers worth reading.**
 
-**English** · [简体中文](README.zh-CN.md)　|　[Quick start](#quick-start) · [Report preview](docs/report.png) · [Search API](docs/search.md)
+**English** · [简体中文](README.zh-CN.md)　|　[Quick start](#quick-start) · [Models](#choose-models) · [Report preview](docs/report.png) · [Search API](docs/search.md)
 
 </div>
 
-Fieldnote is a terminal research agent for AI literature. Ask a question in English or Chinese. It searches academic indexes, follows citations, reads papers and writes a **Chinese report** you can explore offline. Paper search works without a model key. Writing and follow-ups use DeepSeek.
+Fieldnote is a terminal research agent for AI literature. Ask a question in English or Chinese. It searches academic indexes, follows citations, reads papers and writes a **Chinese report** you can explore offline. Paper search works without a model key. Use DeepSeek by default or connect an OpenAI-compatible Chat Completions service.
 
 > How do researchers decide which training examples to keep for fine-tuning? What changes when they select individual tokens?
 
@@ -33,7 +33,7 @@ fieldnote --out runs/attention
 
 ### Start with a paper
 
-At the `fieldnote ›` prompt, try these commands in the new workspace. They work without a DeepSeek key.
+At the `fieldnote ›` prompt, try these commands in the new workspace. They work without a model key.
 
 ```text
 /search https://arxiv.org/abs/1706.03762
@@ -46,7 +46,7 @@ The first search brings *Attention Is All You Need* onto your shelf. `/read 1` s
 
 ### Ask a research question
 
-Type a question directly at the same prompt. Fieldnote asks for a key with hidden input on the first model call, or reads `DEEPSEEK_API_KEY` from the environment.
+Type a question directly at the same prompt. With the default setup, Fieldnote reads `DEEPSEEK_API_KEY` or prompts for it with hidden input.
 
 ```text
 How have researchers reduced the cost of attention since @1? Explain the main approaches and recent work.
@@ -65,7 +65,7 @@ Which methods preserve exact attention? Walk through their algorithms and equati
 /quit
 ```
 
-The first report stays in place. A follow-up reuses the library, notes and previous answer, then writes `report-2.html` and `report-2.md`. The default **¥1.00 CNY** budget covers estimated model usage across the workspace. If you have spent ¥0.90, setting `/budget 1.50` leaves about ¥0.60. Actual billing may differ.
+The first report stays in place. A follow-up reuses the library, notes and previous answer, then writes `report-2.html` and `report-2.md`. The default **¥1.00 CNY** budget covers estimated usage of priced models across the workspace. If you have spent ¥0.90, setting `/budget 1.50` leaves about ¥0.60. Actual billing may differ.
 
 Return with `fieldnote --out runs/attention`. Use `/resume` for unfinished work, `/help` for commands, and a fresh directory for a different topic. Run one process per directory.
 
@@ -97,7 +97,36 @@ fieldnote --out runs/graphs --render 1
 
 If a run stops early, continue with `fieldnote --out runs/graphs --resume --budget 1.50`.
 
-Use `--model deepseek-flash` (default) or `--model deepseek-v4-pro`. `--turns` limits model calls per invocation, including screening and writing (default 24). For unattended generation, set the key in the environment. See the [search guide](docs/search.md) for venue filters, dates, identifiers, caching and Python examples.
+`--turns` limits model calls per invocation across all stages (default 24). See the [search guide](docs/search.md) for venue filters, dates, identifiers, caching and Python examples.
+
+## Choose models
+
+The default is `deepseek-flash`. Keep the existing DeepSeek setup, switch the whole run with `--model`, or override a single stage.
+
+```bash
+# Use the default for research and screening, then write with Pro
+fieldnote "How do attention mechanisms scale?" --write-model deepseek-v4-pro --out runs/mixed
+
+# Use a local Chat Completions server for every stage
+fieldnote --base-url http://localhost:8000/v1 --model my-model --price 0,0 --out runs/local
+
+# Send only screening to the local server
+fieldnote --screen-base-url http://localhost:8000/v1 --screen-model my-model --screen-price 0,0 --out runs/hybrid
+```
+
+Replace `my-model` with the name served by your endpoint. Fieldnote appends `/chat/completions` once. The server must support JSON mode. Research and writing also use tool calls.
+
+| Stage | Model option | Work |
+| --- | --- | --- |
+| Research | `--research-model` | Search, reading, coverage checks and direct answers to short questions |
+| Screening | `--screen-model` | Assess candidates against the question in independent batches |
+| Writing | `--write-model` | Outline, chapters, evidence checks, introductions and final delivery |
+
+Use `--base-url`, `--api-key`, `--model` and `--price` globally or prefix any of them with `research-`, `screen-` or `write-`. Every setting has an environment variable, such as `FIELDNOTE_BASE_URL`, `FIELDNOTE_MODEL` or `FIELDNOTE_WRITE_API_KEY`. A flag overrides its matching variable. Repeat the settings when resuming or following up.
+
+Prefer `FIELDNOTE_API_KEY` over a command-line key to keep it out of shell history. A different endpoint needs its own key if it requires authentication. Keyless servers receive no bearer token. `DEEPSEEK_API_KEY` is only used for the official DeepSeek endpoint.
+
+**Costs.** Fieldnote includes estimates for the two built-in DeepSeek models. Set other rates in CNY per million input and output tokens, for example `--write-price 3,12`. Rates apply to the same endpoint and model. Use `0,0` for free inference. Without a rate, Fieldnote flags the calls in `--metrics` as `unpriced_calls`. The CNY budget covers priced calls only. The turn limit applies to every model.
 
 ## How Fieldnote researches a topic
 
@@ -119,7 +148,7 @@ Sources include Semantic Scholar, arXiv, OpenAlex, Crossref, DBLP, OpenReview, H
 | `session.json`, `retrieval.jsonl`, `reads.log` | Model calls, usage, search attempts and cache activity |
 | `papers/`, `notes/` | Cached text, PDFs and agent notes |
 
-Public indexes receive search terms or paper IDs. DeepSeek receives questions, notes and retrieved material during generation. Keep workspace files and keys private. Check embedded excerpts before sharing an HTML report.
+Public indexes receive search terms or paper IDs. The model services you choose receive the questions, notes and retrieved material needed for their stages. Keep workspace files and keys private. Check embedded excerpts before sharing an HTML report.
 
 </details>
 
@@ -127,4 +156,4 @@ Public indexes receive search terms or paper IDs. DeepSeek receives questions, n
 
 Run the offline tests with `python -m unittest discover -s tests -v`. They use temporary workspaces and simulated model responses.
 
-[Console](fieldnote/console.py) · [Agent loop](fieldnote/agent.py) · [Research notes](fieldnote/research.py) · [Paper reader](fieldnote/reader.py) · [Writing](fieldnote/writing.py) · [HTML template](fieldnote/report.html)
+[Console](fieldnote/console.py) · [Model settings](fieldnote/models.py) · [Agent loop](fieldnote/agent.py) · [Research notes](fieldnote/research.py) · [Paper reader](fieldnote/reader.py) · [Writing](fieldnote/writing.py) · [HTML template](fieldnote/report.html)

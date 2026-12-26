@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 
 from fieldnote.agent import export_report, run
 from fieldnote.library import Library, link, save
+from fieldnote.models import Model
 from fieldnote.reader import core_passages, read
 from fieldnote.review import recover, verify
 from fieldnote.writing import compose, is_trends
@@ -144,9 +145,7 @@ class ReviewTests(TestCase):
         post.side_effect = answer
 
         def write():
-            return compose(
-                self.lib, state, self.path / "session.json", "deepseek-flash", "offline", 1, 8, 2, 8
-            )
+            return compose(self.lib, state, self.path / "session.json", Model(api_key="offline"), 1, 8)
 
         report = write()
         sent = [json.loads(c.kwargs["json"]["messages"][1]["content"]) for c in post.call_args_list]

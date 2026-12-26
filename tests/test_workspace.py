@@ -79,7 +79,7 @@ class WorkspaceTests(unittest.TestCase):
         with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "sample-key"}):
             with patch("builtins.input", side_effect=["Study this area", "/quit"]):
                 interact(self.args)
-        self.assertIs(run.call_args.args[-1], False)
+        self.assertIs(run.call_args.kwargs["follow"], False)
 
     @patch("fieldnote.agent.enrich")
     @patch("requests.post")

@@ -288,6 +288,7 @@ def metrics(root, session="session.json"):
         fulltext_misses=body["miss"],
         fulltext_hit_rate=body["hit"] / sum(body.values()) if body else None,
         calls=len(calls),
+        unpriced_calls=sum(c.get("unpriced", False) for c in calls),
         **usage,
         estimated_cny=data.get("cost", 0),
     )

@@ -2,7 +2,7 @@
 
 [README](../README.md) · [中文速查](#中文速查)
 
-The CLI and the research agent use the same search function. Every command below returns JSON. Search does not call DeepSeek. Public indexes can rate-limit requests.
+The CLI and the research agent use the same search function. Every command below returns JSON. Search runs without a language model. Public indexes can rate-limit requests.
 
 ```bash
 fieldnote-search "10.48550/arXiv.1706.03762" --out runs/papers
@@ -44,7 +44,7 @@ fieldnote-search --out runs/papers --metrics
 fieldnote-search --out runs/selection --metrics --session session-2.json
 ```
 
-Cache statistics cover the workspace. Model usage comes from the selected session, including earlier calls carried into a follow-up. A null hit rate means there were no eligible lookups. Local searches and skipped providers are excluded. Estimated model spend is reported in CNY.
+Cache statistics cover the workspace. Model usage comes from the selected session, including earlier calls carried into a follow-up. A null hit rate means there were no eligible lookups. Local searches and skipped providers are excluded. `estimated_cny` includes priced calls only. `unpriced_calls` counts calls without a configured rate. Token counts include usage reported by all models.
 
 ## 中文速查
 
@@ -52,4 +52,4 @@ Cache statistics cover the workspace. Model usage comes from the selected sessio
 - 直接传 DOI 可定位论文。用 `--venue CVPR2024`、`--venue 2024.acl` 或 `--venue v235` 指定会议目录。用 `--year 2024-` 查 2024 年以来的论文，`--recent` 优先展示近期结果。
 - `--combine` 汇总路由中的多个来源再排序。通常 `--source` 表示首选来源，`--source local` 只查本地书架，不发出网络请求。
 - `steps` 记录每次尝试的来源、状态、缓存和耗时。`retrieved`、`unique`、`results` 分别对应各来源的有效记录总数、去重后篇数与最终展示的条目。分数反映检索词与题名、摘要的重合程度。
-- 每个来源分别缓存 24 小时。`--metrics` 汇总目录内的缓存活动。模型用量取自指定的会话文件，默认 `session.json`。追问的累计费用包含前次调用。输出目录包含查询词和原文片段，请妥善保管。
+- 每个来源分别缓存 24 小时。`--metrics` 汇总目录内的缓存活动。模型用量取自指定的会话文件，默认 `session.json`。追问的累计费用包含前次调用。`estimated_cny` 只累计已知单价的费用，`unpriced_calls` 单列未计价次数。输出目录包含查询词和原文片段，请妥善保管。

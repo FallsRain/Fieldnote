@@ -6,8 +6,9 @@ from unittest.mock import Mock, patch
 
 from fieldnote.agent import TOOLS
 from fieldnote.library import Library, save
+from fieldnote.models import Model
 from fieldnote.reader import read
-from fieldnote.writing import compose, evidence, reading_order, prior_context
+from fieldnote.writing import compose, evidence, prior_context, reading_order
 
 
 class Reading(unittest.TestCase):
@@ -50,7 +51,7 @@ class Reading(unittest.TestCase):
         self.assertLessEqual(sum(len(r[2]) for r in rows), 1600)
         self.assertEqual(read(self.lib, ["1"], section="sequential", chars=50)["1"]["passages"][0][0], 1)
 
-    @patch("fieldnote.writing.requests.post")
+    @patch("fieldnote.models.requests.post")
     def test_extra_lookup(self, post):
         def respond(message):
             response = Mock()
@@ -70,7 +71,7 @@ class Reading(unittest.TestCase):
                          chapters=[dict(title="Test",papers=["1"])]),
                          overview={}))
         tool = next(t for t in TOOLS if t["function"]["name"]=="read")
-        report = compose(self.lib,state,self.lib.root/"session.json","deepseek-flash","fake",1,4,2,8,tool)
+        report = compose(self.lib, state, self.lib.root/"session.json", Model(api_key="fake"), 1, 4, tool)
         self.assertEqual(post.call_count, 4)
         self.assertIn("Overview", report)
         self.assertTrue(report.strip().endswith("Details [[1@4]]"))
