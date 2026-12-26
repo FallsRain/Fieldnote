@@ -9,7 +9,7 @@ from latex2mathml.converter import convert
 from markdown_it import MarkdownIt
 from mdit_py_plugins.dollarmath import dollarmath_plugin
 
-from .library import clean, link
+from .library import arxiv_id, clean, link
 from .publication import label
 
 
@@ -24,6 +24,28 @@ def external(url, text):
     if not url or urlsplit(url).scheme not in ("http", "https"):
         return ""
     return f'<a href="{escape(url)}" target="_blank" rel="noopener noreferrer">{escape(text)} ↗</a>'
+
+
+def passage_html(text):
+    """Render short inline formulas while keeping the surrounding extract literal."""
+    parts = re.split(r"(\$[^$\n]{1,280}\$)", text)
+    return "".join(
+        mathml(s[1:-1], {"display_mode": False}) if i % 2 else escape(s)
+        for i, s in enumerate(parts)
+    )
+
+
+def ris(paper):
+    """Export known metadata only. A generic record does not imply peer review."""
+    pub = paper.get("publication") or paper
+    fields = [("TY", "GEN"), ("TI", paper["title"])]
+    fields.extend(("AU", a) for a in paper.get("authors") or [] if isinstance(a, str))
+    fields.extend([("PY", pub.get("year")), ("T2", pub.get("venue")), ("DO", paper.get("doi"))])
+    url = link(paper)
+    if url and urlsplit(url).scheme in ("http", "https"):
+        fields.append(("UR", url))
+    lines = [f"{tag}  - {clean(str(value))}" for tag, value in fields if value and clean(str(value))]
+    return "\n".join(lines + ["ER  -", ""])
 
 
 def write_html(path, body, ids, lib, locations, excerpts):
@@ -93,7 +115,7 @@ def write_html(path, body, ids, lib, locations, excerpts):
     refs = []
     for n, k in enumerate(ids, 1):
         p = lib.papers[k]
-        pdf = "https://arxiv.org/pdf/" + p["arxiv"] if p.get("arxiv") else p.get("pdf")
+        pdf = "https://arxiv.org/pdf/" + arxiv_id(p) if p.get("arxiv") else p.get("pdf")
         links = external(link(p), "论文主页") + external(pdf, "PDF")
         links += external(p.get("publication", {}).get("url"), "发表记录")
         material = locations.get(k, [])
@@ -102,12 +124,15 @@ def write_html(path, body, ids, lib, locations, excerpts):
         )
         passages = "".join(
             f'<div hidden data-passage="{code}"><div class="meta">原文定位　{escape(place)}</div>'
-            f'<blockquote lang="en">{escape(text)}</blockquote></div>'
+            f'<blockquote lang="en">{passage_html(text)}</blockquote></div>'
             for code, (place, text) in excerpts.get(k, {}).items() if code != "0"
         )
         refs.append(
-            f'<li id="ref-{n}"><div class="meta">[{n}]　{escape(label(p))}　/　{level}</div>'
+            f'<li id="ref-{n}" data-ris="{escape(ris(p))}">'
+            f'<button class="save" aria-pressed="false">＋ 加入待读</button>'
+            f'<div class="meta">[{n}]　{escape(label(p))}　/　{level}　/　书架 @{escape(k)}</div>'
             f'<h3>{escape(clean(p["title"]))}</h3><div class="links">{links}</div>'
+            f'<div class="mentions"></div>'
             f'{passages}<details><summary>查看摘要</summary><p lang="en">{escape(clean(p.get("abstract")) or "未获取摘要")}</p></details></li>'
         )
     heading = escape(title)
@@ -116,6 +141,7 @@ def write_html(path, body, ids, lib, locations, excerpts):
         heading = f'{escape(main)}<span>{escape(sub)}</span>'
     values = dict(title=escape(title), heading=heading, article=str(doc), nav="".join(nav), count=str(len(ids)),
                   sections=str(len(nav)), refs="".join(refs))
+    values["wordmark"] = Path(__file__).with_name("wordmark.svg").read_text("utf8")
     template = Path(__file__).with_name("report.html").read_text("utf8")
     path.write_text(re.sub(r"{{(\w+)}}", lambda m: values[m[1]], template), "utf8")
 

@@ -19,6 +19,20 @@ SOURCES = ("auto", *DEFAULT, "dblp", "openreview", "acl", "cvf", "pmlr", "local"
 STOP = set("in the of on and for a an with to from is are by using".split())
 
 
+def identifier(query):
+    """Resolve complete identifiers only. Leave free-text queries intact."""
+    text = query.strip('"')
+    ax = re.fullmatch(
+        r"(?:(?:https?://(?:www\.)?arxiv\.org/(?:abs|pdf|html)/)|arxiv:\s*)?"
+        r"(\d{4}\.\d{4,5})(?:v\d+)?(?:\.pdf)?/?(?:[?#].*)?",
+        text, re.I,
+    )
+    if ax:
+        return "10.48550/arXiv." + ax[1]
+    doi = re.sub(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", "", text, flags=re.I)
+    return doi if re.fullmatch(r"10\.\d{4,9}/\S+", doi) else ""
+
+
 def route(query, source="auto", venue="", order="cited"):
     if source == "local":
         return "local", ["local"]
@@ -37,9 +51,10 @@ def route(query, source="auto", venue="", order="cited"):
         return "venue", ["scholar", "crossref"]
     if source != "auto":
         return "explicit", list(dict.fromkeys([source, *DEFAULT]))
-    if re.search(r"10\.48550/arxiv\.", query, re.I):
+    doi = identifier(query)
+    if doi.lower().startswith("10.48550/arxiv."):
         return "preprint-id", ["arxiv", "openalex", "crossref"]
-    if re.match(r"^(?:https?://doi.org/|doi:)?10\.\d{4,9}/", query, re.I) or query.startswith('"'):
+    if doi or query.startswith('"'):
         return "metadata", ["crossref", "dblp", "scholar", "arxiv"]
     if order == "recent" or re.search(r"\b(preprints?|recent|latest)\b|近期|最新", query, re.I):
         return "recent", ["arxiv", "hf", "openalex", "scholar"]
@@ -73,6 +88,12 @@ def matches_year(value, year):
 def cached(lib, source, q, params, log):
     if source == "local":
         log["cache"] = "bypass"
+        if identifier(q):
+            # IDs are not words in the title or abstract used by semantic search.
+            k = lib.index.get(("doi", q.casefold()))
+            if not k and q.lower().startswith("10.48550/arxiv."):
+                k = lib.index.get(("arxiv", q.split(".", 2)[-1]))
+            return lib.view([k]) if k and not params["offset"] else []
         return lib.search(q, source="local", **params)
     key = json.dumps([source, q, params], sort_keys=True, ensure_ascii=False)
     path = lib.root / "query-cache" / (hashlib.sha256(key.encode()).hexdigest() + ".json")
@@ -123,11 +144,9 @@ def search(
     params = dict(year=str(year), order=order, offset=max(0, int(offset)), limit=limit, venue=venue)
     if intent == "recent":
         params["order"] = "recent"
-    lookup = q.strip('"')
-    doi = re.sub(r"^(?:https?://doi.org/|doi:)", "", lookup, flags=re.I)
-    exact = bool(re.match(r"^10\.\d{4,9}/", doi))
-    if exact:
-        lookup = doi
+    doi = identifier(q)
+    exact = bool(doi)
+    lookup = doi or q.strip('"')
     if re.fullmatch(r"(CVPR|ICCV|WACV)20\d\d", venue) and "dblp" not in plan:
         plan.append("dblp")
     if not venue and source != "local":
@@ -170,8 +189,8 @@ def search(
                     and clean(venue).casefold() != clean(p.get("venue")).casefold()
                 ):
                     continue
-                if exact and (p.get("doi") or "").casefold() != doi.casefold():
-                    if not p.get("arxiv") or "10.48550/arxiv." + p["arxiv"].casefold() != doi.casefold():
+                if exact and identifier(p.get("doi") or "").casefold() != doi.casefold():
+                    if not p.get("arxiv") or identifier(p["arxiv"]).casefold() != doi.casefold():
                         continue
                 step["count"] += 1
                 sources = found.setdefault(k, [])

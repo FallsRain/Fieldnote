@@ -11,8 +11,9 @@ from urllib.parse import quote, urlsplit
 import requests
 
 S2 = "https://api.semanticscholar.org/graph/v1/paper/"
-FIELDS = "title,year,venue,citationCount,externalIds,abstract"
-AGENT = "Fieldnote/1.1 (+https://github.com/FallsRain/Fieldnote)"
+FIELDS = "title,year,venue,citationCount,externalIds,abstract,authors"
+AGENT = "Fieldnote/1.3 (+https://github.com/FallsRain/Fieldnote)"
+ARXIV = re.compile(r"(\d{4}\.\d{4,5})(v\d+)?")
 
 
 def clean(s):
@@ -52,6 +53,7 @@ def parse_s2(p):
     ids = p.get("externalIds") or {}
     return dict(
         title=clean(p.get("title")),
+        authors=[a["name"] for a in p.get("authors") or [] if a.get("name")],
         year=p.get("year"),
         venue=p.get("venue") or "",
         citations=p.get("citationCount"),
@@ -66,11 +68,14 @@ def parse_s2(p):
 def parse_arxiv(text):
     for p in ET.fromstring(text).findall("{*}entry"):
         ax = p.findtext("{*}id").split("/")[-1]
-        if not re.fullmatch(r"\d{4}\.\d{4,5}(v\d+)?", ax):
+        match = ARXIV.fullmatch(ax)
+        if not match:
             continue
         yield dict(
             title=clean(p.findtext("{*}title")),
-            arxiv=re.sub("v[0-9]+$", "", ax),
+            authors=[clean(a.text) for a in p.findall("{*}author/{*}name") if a.text],
+            arxiv=match[1],
+            edition=ax if match[2] else None,
             year=int(p.findtext("{*}published")[:4]),
             abstract=clean(p.findtext("{*}summary")),
             doi=p.findtext("{*}doi"),
@@ -78,7 +83,26 @@ def parse_arxiv(text):
         )
 
 
+def crossref_authors(p):
+    return [
+        a.get("name") or ", ".join(filter(None, [a.get("family"), a.get("given")]))
+        for a in p.get("author") or []
+    ]
+
+
+def arxiv_id(p):
+    return p.get("edition") or p.get("arxiv") or ""
+
+
+def cache_stem(k, p):
+    ax = arxiv_id(p)
+    match = ARXIV.fullmatch(ax)
+    return f"{k}-{ax}" if match and match[2] else k
+
+
 def link(p):
+    if p.get("edition"):
+        return "https://arxiv.org/abs/" + p["edition"]
     if p.get("doi"):
         return "https://doi.org/" + quote(p["doi"], safe="/.:_-")
     if p.get("arxiv"):
@@ -121,12 +145,41 @@ class Library:
             self.edges.update(map(tuple, json.loads(self.edgefile.read_bytes())))
         self.cooldown = {}
         self.pages = {}
+        self.attempted_editions = set()
+
+    def pin(self, ids):
+        """Resolve external index records in batches before their first full-text read."""
+        pending = {}
+        for k in map(str, ids):
+            p = self.papers.get(k, {})
+            ax = arxiv_id(p)
+            if not ARXIV.fullmatch(ax) or p.get("edition") or k in self.attempted_editions:
+                continue
+            # A legacy local document cannot be relabelled as a newer revision.
+            if any((self.root / "papers" / f"{k}.{ext}").exists() for ext in ("json", "pdf")):
+                continue
+            pending[ax] = k
+        for start in range(0, len(pending), 50):
+            group = list(pending)[start : start + 50]
+            self.attempted_editions.update(pending[ax] for ax in group)
+            try:
+                feed = get(
+                    "https://export.arxiv.org/api/query", id_list=",".join(group), max_results=len(group)
+                )
+                records = [p for p in parse_arxiv(feed.content) if p["arxiv"] in group and p["edition"]]
+            except (requests.RequestException, ET.ParseError, ValueError, AttributeError, TypeError):
+                continue
+            if records:
+                self.add(records)
 
     def add(self, records):
         ids = []
         for item in records:
             if not item.get("title") or not link(item):
                 continue
+            versioned = ARXIV.fullmatch(item.get("arxiv") or "")
+            if versioned and versioned[2]:
+                item = dict(item, arxiv=versioned[1], edition=versioned[0])
             keys = list(identities(item))
             k = next((self.index[x] for x in keys if x[0] != "title" and x in self.index), None)
             if not k and keys[-1] in self.index:
@@ -144,9 +197,34 @@ class Library:
             if not k:
                 k = str(len(self.papers) + 1)
             p = self.papers.setdefault(k, {})
+            if (
+                p
+                and item.get("edition")
+                and not p.get("edition")
+                and any((self.root / "papers" / f"{k}.{ext}").exists() for ext in ("json", "pdf"))
+            ):
+                ids.append(k)
+                continue
+            if p.get("edition") and (
+                (item.get("edition") and p["edition"] != item["edition"])
+                or clean(p["title"]).casefold() != clean(item["title"]).casefold()
+            ):
+                ids.append(k)
+                continue
+            # Keep one edition per shelf. Never splice in another version's abstract
+            # or reuse old metadata when the canonical record has been retitled.
+            if item.get("edition") and not p.get("edition"):
+                if p and clean(p["title"]).casefold() != clean(item["title"]).casefold():
+                    for field in ("doi", "venue", "publication", "pdf", "year"):
+                        p.pop(field, None)
+                    p["previous_title"] = p["title"]
+                for field in ("title", "abstract", "authors", "edition", "arxiv"):
+                    p[field] = item.get(field)
             if item.get("doi") and (p.get("doi") or "").lower().startswith("10.48550/arxiv."):
                 p["doi"] = item["doi"]
             for name, value in item.items():
+                if p.get("edition") and name in ("title", "abstract", "authors", "edition", "arxiv"):
+                    continue
                 if value is not None and (not p.get(name) or (name == "venue" and p[name] == "arXiv")):
                     p[name] = value
             for key in keys:
@@ -215,6 +293,7 @@ class Library:
                         [
                             dict(
                                 title=p["title"][0],
+                                authors=crossref_authors(p),
                                 doi=p["DOI"],
                                 year=p.get("published", {"date-parts": [[None]]})["date-parts"][0][0],
                                 venue=(p.get("container-title") or [""])[0],
@@ -234,6 +313,7 @@ class Library:
                 self.add(
                     dict(
                         title=p["title"][0],
+                        authors=crossref_authors(p),
                         doi=p["DOI"],
                         venue=(p.get("container-title") or [""])[0],
                         year=p["published"]["date-parts"][0][0],
@@ -279,6 +359,10 @@ class Library:
                 papers.append(
                     dict(
                         title=w["title"],
+                        authors=[
+                            (a.get("author") or {}).get("display_name")
+                            for a in w.get("authorships") or []
+                        ],
                         year=w["publication_year"],
                         url=w["id"],
                         doi=(w.get("doi") or "").removeprefix("https://doi.org/"),

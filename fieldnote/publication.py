@@ -9,7 +9,7 @@ from html import unescape
 
 import requests
 
-from .library import clean, get, save
+from .library import arxiv_id, clean, get, save
 
 SHORT = {
     "Annual International ACM SIGIR Conference on Research and Development in Information Retrieval in the Asia Pacific Region": "SIGIR-AP",
@@ -183,17 +183,25 @@ def crossref(p):
 def enrich(lib, ids):
     path = lib.root / "publications.json"
     pubs = json.loads(path.read_bytes()) if path.exists() else {}
+    for k in ids:
+        if k in pubs and pubs[k].get("edition") != lib.papers[k].get("edition"):
+            pubs.pop(k)
     papers = {k: lib.papers[k] for k in ids if k in lib.papers and k not in pubs}
     by_ax = {p["arxiv"]: k for k, p in papers.items() if p.get("arxiv")}
     for start in range(0, len(by_ax), 50):
         group = list(by_ax)[start : start + 50]
         try:
             data = get(
-                "https://export.arxiv.org/api/query", id_list=",".join(group), max_results=len(group)
+                "https://export.arxiv.org/api/query",
+                id_list=",".join(arxiv_id(papers[by_ax[ax]]) for ax in group), max_results=len(group)
             )
             for entry in ET.fromstring(data.content).findall("{*}entry"):
                 url = entry.findtext("{*}id") or ""
                 ax = re.sub(r"v\d+$", "", url.split("/")[-1])
+                if ax in by_ax:
+                    edition = papers[by_ax[ax]].get("edition")
+                    if edition and edition != url.split("/")[-1]:
+                        continue
                 comment = clean(entry.findtext("{*}comment"))
                 if ax not in by_ax or re.search(
                     "submitted|submission|withdraw|reject|under review|workshop", comment, re.I
@@ -224,6 +232,9 @@ def enrich(lib, ids):
                 break
         except (requests.RequestException, ValueError, KeyError, TypeError, IndexError):
             continue
+    for k in papers.keys() & pubs.keys():
+        if papers[k].get("edition"):
+            pubs[k]["edition"] = papers[k]["edition"]
     save(path, pubs)
     for k in ids:
         if k in pubs:

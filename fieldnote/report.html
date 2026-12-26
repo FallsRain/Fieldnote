@@ -13,8 +13,8 @@ button{background:none;border:0;padding:7px 10px;border-radius:6px}button:hover,
 header{position:sticky;top:0;z-index:3;background:var(--paper);border-bottom:1px solid var(--line)}
 .bar,.layout{max-width:1260px;margin:auto;padding:0 44px;display:flex;align-items:center}
 .bar{height:66px;gap:16px;font-size:14px}
-.logo{font:bold 25px Georgia;letter-spacing:-1px;display:flex;align-items:center;gap:9px;color:var(--ink);margin-right:auto}
-.logo:hover{text-decoration:none}.logo svg{color:var(--green)}
+.logo{display:block;flex:none;margin-right:auto;width:144px}
+.logo svg{display:block;width:100%;height:auto}
 #progress{position:absolute;bottom:-1px;left:0;background:#188678;height:2px}
 .bar a:not(.logo){padding:7px 14px;border:1px solid #bbcfc7;border-radius:6px}
 .layout{display:grid;grid-template-columns:250px minmax(0,810px);gap:clamp(32px,6vw,88px);align-items:start}
@@ -51,7 +51,7 @@ dialog{background:var(--paper);color:var(--ink);width:min(630px,94vw);border:0;b
 dialog::backdrop{background:#11272966}dialog button{float:right;font-size:22px;line-height:1;padding:3px 8px}
 #menu{display:none}#back{display:block;margin-top:20px}
 @media(max-width:900px){
-.bar,.layout{padding:0 22px}.layout{display:block;max-width:780px}.bar{height:56px;gap:6px}.logo{font-size:21px}
+.bar,.layout{padding:0 22px}.layout{display:block;max-width:780px}.bar{height:56px;gap:6px}.logo{width:124px}
 #menu{display:block}aside{display:none;position:fixed;inset:56px auto 0 0;background:var(--paper);width:min(380px,95vw);max-height:none;z-index:2;padding:16px;box-shadow:8px 15px 30px #15352d26}aside.open{display:block}nav a span{white-space:normal}
 .hero{padding:36px 0 24px}#wave{opacity:.17}article{font-size:16px}h2{font-size:23px}h1{font-size:clamp(24px,7.5vw,32px)}
 }
@@ -64,11 +64,40 @@ dialog::backdrop{background:#11272966}dialog button{float:right;font-size:22px;l
 #detail [data-passage]{margin-top:20px}
 #detail blockquote{margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere;font:16px/1.65 Georgia,serif}
 article h4{font-size:18px;margin:1.5em 0 .5em}
+h2:before{flex:none;white-space:nowrap}
+#library,.cite{scroll-margin-top:92px}
+.cite:target{background:#ffe6ac;outline:3px solid #ffe6ac;border-radius:2px}
+.toolbar,.tools,.mentions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.toolbar{position:sticky;top:66px;background:var(--paper);padding:12px 0;z-index:1;border-bottom:1px solid var(--line)}
+.toolbar input{flex:2;min-width:180px}
+.toolbar select{flex:1;min-width:155px;max-width:100%;font:inherit;color:inherit;border:1px solid #c4cec7;border-radius:6px;padding:12px;background:white}
+.tools{width:100%;font-size:14px;color:var(--muted)}
+#save-list,.save{color:var(--green);border:1px solid #c4cec7}
+#save-list[aria-pressed=true],.save[aria-pressed=true]{background:#e3eee8;border-color:#83afa0}
+#download{margin-left:auto;background:var(--green);color:white}
+#download:disabled{opacity:.5;cursor:default}
+#refs li{scroll-margin-top:218px}
+#refs h3,#detail h3,.links{overflow-wrap:anywhere;clear:both}
+#refs h3,#detail h3{padding-top:5px}
+.save{float:right;font-size:13px;padding:6px 9px;margin-left:8px}
+.links{flex-wrap:wrap;gap:8px 18px}
+.mentions{margin-top:10px;color:var(--muted);font-size:13px}
+.mentions a{padding:3px 8px;background:#edf1ed;border-radius:4px}
+.mentions:empty,#detail .mentions{display:none}
+#detail .meta{padding-top:6px}
+#detail [data-passage] .meta{display:none}
+#detail [data-passage] blockquote{margin:0 0 12px}
+dialog>button{margin-left:10px;line-height:1}
+#detail select{margin-top:14px;max-width:100%;padding:7px;font:inherit;background:white;color:var(--ink);border:1px solid #c4cec7;border-radius:6px}
+@media(max-width:900px){.toolbar{top:56px}}
+@media(max-width:560px){.toolbar{position:static}#refs li{scroll-margin-top:70px}.tools{font-size:13px;gap:6px}.toolbar input,.toolbar select{flex:1 0 100%}.save{float:none;margin:0 0 10px}.meta{overflow-wrap:anywhere}}
+@media(max-width:370px){.bar{font-size:12px;white-space:nowrap;gap:4px;padding:0 10px}.logo{width:111px}#menu{padding:6px}}
+@media print{.save,.toolbar,.mentions,#empty{display:none!important}.cite:target{outline:0;background:none}}
 </style>
 </head>
 <body id="top">
 <header><div class="bar">
-<a class="logo" href="#top"><svg width="28" height="30" viewBox="0 0 30 30" fill="none" aria-hidden="true"><path d="M2 3h10l3 3 3-3h10v21H18l-3 3-3-3H2z" stroke="currentColor" stroke-width="2"/><path d="M15 6v20M5 9h7M5 13h7M18 9h7M18 13h7M18 17h5" stroke="currentColor" stroke-width="1.7"/></svg>Fieldnote</a>
+<a class="logo" href="#top" aria-label="Fieldnote · 回到顶部">{{wordmark}}</a>
 <button id="menu" aria-expanded="false">目录</button><button id="print">打印 / PDF</button><a href="#library">文献索引 · {{count}}</a>
 </div><div id="progress"></div></header>
 <div class="layout">
@@ -78,7 +107,14 @@ article h4{font-size:18px;margin:1.5em 0 .5em}
 <h1>{{heading}}</h1><div class="stats"><span><b>{{sections}}</b> 个章节</span><span><b>{{count}}</b> 篇参考文献</span></div>
 <svg id="wave" viewBox="0 0 360 240" fill="none" stroke="currentColor" aria-hidden="true"></svg></div>
 <article>{{article}}</article>
-<section id="library"><h2 data-no="§">参考文献</h2><input type="search" placeholder="搜索论文标题、发表场合或年份" aria-label="搜索参考文献"><ol id="refs">{{refs}}</ol><p id="empty" hidden>没有匹配的文献</p></section>
+<section id="library"><h2 data-no="§">参考文献</h2>
+<div class="toolbar">
+<input type="search" placeholder="标题、会议、年份或 @编号" aria-label="搜索参考文献">
+<select id="chapter" aria-label="按引用章节筛选"><option value="">全部章节</option></select>
+<div class="tools"><button id="save-list" aria-pressed="false">待读 · 0</button>
+<span id="count" role="status"></span>
+<button id="download" title="下载当前筛选结果，可导入 Zotero">导出 RIS ↓</button></div></div>
+<ol id="refs">{{refs}}</ol><p id="empty" hidden>没有匹配的文献</p></section>
 </main></div>
 <dialog aria-label="论文详情"><button aria-label="关闭">×</button><div id="detail"></div><a id="back">在文献索引中查看 ↓</a></dialog>
 <script>
@@ -99,20 +135,124 @@ for(const btn of all('.show-refs')){
  btn.onclick=()=>{const group=btn.nextElementSibling;group.hidden=!group.hidden;
  btn.setAttribute('aria-expanded',String(!group.hidden));btn.textContent=group.hidden?label:'收起依据'}
 }
-function filter(){let q=query.value.trim().toLowerCase();papers.forEach(p=>p.hidden=!(p.querySelector('h3').textContent+' '+p.querySelector('.meta').textContent).toLowerCase().includes(q));one('#empty').hidden=papers.some(p=>!p.hidden)}
-query.oninput=filter;
+const chapter=one('#chapter'),list=one('#save-list'),download=one('#download');
+const saved=new Set(),byPaper=new Map(),box=one('#detail');
+let part='intro',reading=null,onlySaved=false;
+// Build one return link per paper per section, even for collapsed citations.
+const names=new Map([['intro','导读']]);
+for(const [i,el] of all('article h2,article a.cite').entries()){
+ if(el.tagName==='H2'){
+  part=el.id;
+  names.set(part,el.dataset.no+'  '+el.textContent);
+  continue;
+ }
+ const ref=document.getElementById(el.hash.slice(1));
+ if(!ref)continue;
+ if(!byPaper.has(ref))byPaper.set(ref,new Map());
+ const sections=byPaper.get(ref);
+ if(!sections.has(part)){
+  el.id='mention-'+i;
+  sections.set(part,el.id);
+ }
+}
+for(const [id,name] of names){
+ if([...byPaper.values()].some(m=>m.has(id)))chapter.add(new Option(name,id));
+}
+for(const [p,sections] of byPaper){
+ const row=p.querySelector('.mentions');
+ row.append('回到正文');
+ for(const [id,anchor] of sections){
+  const a=document.createElement('a');
+  a.href='#'+anchor;
+  a.title=names.get(id);
+  a.textContent=id==='intro'?'导读':'第 '+a.title.split(' ')[0]+' 章';
+  row.append(a);
+ }
+}
+function reveal(){
+ const target=document.getElementById(location.hash.slice(1));
+ const bundle=target?.closest('[data-bundle]');
+ if(bundle?.hidden){
+  bundle.previousElementSibling.click();
+  target.scrollIntoView();
+ }
+}
+addEventListener('hashchange',reveal);
+reveal();
+function filter(){
+ const q=query.value.trim().toLowerCase();
+ for(const p of papers){
+  const text=p.querySelector('h3').textContent+' '+p.querySelector('.meta').textContent;
+  const match=/^@\d+$/.test(q)?text.endsWith(' '+q):text.toLowerCase().includes(q);
+  p.hidden=!match || (onlySaved && !saved.has(p)) ||
+   Boolean(chapter.value && !byPaper.get(p)?.has(chapter.value));
+ }
+ const count=papers.filter(p=>!p.hidden).length;
+ one('#count').textContent=count+' / '+papers.length+' 篇';
+ list.textContent='待读 · '+saved.size;
+ list.setAttribute('aria-pressed',String(onlySaved));
+ download.disabled=count===0;
+ one('#empty').hidden=count!==0;
+}
+query.oninput=chapter.onchange=filter;
+list.onclick=()=>{onlySaved=!onlySaved;filter()};
+download.onclick=()=>{
+ const text=papers.filter(p=>!p.hidden).map(p=>p.dataset.ris).join('\n');
+ const blob=new Blob([text.replace(/\r?\n/g,'\r\n')],{type:'application/x-research-info-systems;charset=utf-8'});
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(blob);
+ a.download='fieldnote.ris';
+ a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),15000);
+};
+filter();
+function showPaper(item,source){
+ reading=item;
+ box.replaceChildren(...[...item.children].map(c=>c.cloneNode(true)));
+ const excerpts=all('#detail [data-passage]'),details=box.querySelector('details');
+ function choose(value){
+  for(const p of excerpts)p.hidden=p.dataset.passage!==value;
+  details.open=!excerpts.some(p=>!p.hidden);
+ }
+ if(excerpts.length){
+  const pick=document.createElement('select');
+  pick.setAttribute('aria-label','查看阅读片段');
+  pick.add(new Option('论文摘要','0'));
+  for(const p of excerpts){
+   const label=p.querySelector('.meta').textContent.replace(/^原文定位\s*/,'');
+   pick.add(new Option('片段 '+p.dataset.passage+' · '+label,p.dataset.passage));
+  }
+  pick.value=source||'0';
+  if(pick.selectedIndex<0)pick.selectedIndex=0;
+  pick.onchange=()=>choose(pick.value);
+  box.querySelector('.links').after(pick);
+ }
+ choose(source);
+ one('#back').href='#'+item.id;
+ dlg.showModal();
+ dlg.scrollTop=0;
+}
 document.addEventListener('click',e=>{
  if(!menu.contains(e.target))toggle(false);
+ const save=e.target.closest('.save');
+ if(save){
+  const p=save.closest('li')||reading;
+  if(saved.has(p))saved.delete(p);else saved.add(p);
+  for(const button of [save,p.querySelector('.save')]){
+   button.setAttribute('aria-pressed',String(saved.has(p)));
+   button.textContent=saved.has(p)?'✓ 已加入待读':'＋ 加入待读';
+  }
+  filter();
+  return;
+ }
  let a=e.target.closest('a');if(!a)return;
  if(a.classList.contains('cite')){
   const item=document.getElementById(a.hash.slice(1));if(!item)return;
-  e.preventDefault();const box=one('#detail');box.replaceChildren(...[...item.children].map(c=>c.cloneNode(true)));
-  const source=a.dataset.source;
-  const hit=source && box.querySelector('[data-passage="'+source+'"]');
-  if(hit)hit.hidden=false;
-  if(source==='0')box.querySelector('summary').textContent='本处依据 · 论文摘要';
-  box.querySelector('details').open=!hit;one('#back').href=a.hash;dlg.showModal();dlg.scrollTop=0;
- }else if(a.hash==='#library'||a.id==='back'){query.value='';filter();dlg.close()}
+  e.preventDefault();showPaper(item,a.dataset.source);
+ }else if(a.id==='back'){
+  if(reading.hidden){query.value=chapter.value='';onlySaved=false;filter()}
+  dlg.close();
+ }
 });
 dlg.querySelector('button').onclick=()=>dlg.close();
 dlg.onclick=e=>{if(e.target===dlg)dlg.close()};

@@ -1,134 +1,132 @@
 <div align="center">
 
-# Fieldnote
+<img src="fieldnote/wordmark.svg" width="352" alt="Fieldnote">
 
-**从一个研究问题出发，沿着论文追下去。**
+[![Offline tests](https://github.com/FallsRain/Fieldnote/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/FallsRain/Fieldnote/actions/workflows/tests.yml)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-356e80)](pyproject.toml)
+[![HTML, Markdown and RIS](https://img.shields.io/badge/HTML_%C2%B7_Markdown_%C2%B7_RIS-006b61)](docs/report.png)
 
-面向 AI 研究的命令行调研助手，生成可离线阅读、可回查原文的 HTML 和 Markdown 报告。
+**从一个问题开始调研，读到感兴趣的地方，就翻回论文原文。**
 
-[English](README.md) · **简体中文**　|　[快速开始](#快速开始) · [调研过程](#调研过程) · [使用说明](#使用说明)
+[English](README.md) · **简体中文**　|　[快速开始](#快速开始) · [报告截图](docs/report.png) · [检索接口](docs/search.md#中文速查)
 
 </div>
 
-> 大模型微调时，研究者怎么决定哪些训练样本值得保留？过去一年又出现了哪些新做法？
+Fieldnote 是面向 AI 研究的命令行调研助手。用中文或英文提问，它会检索学术网站、追踪引用、选读原文，生成一份可以离线阅读的**中文调研报告**。查论文无需模型密钥，写报告和追问使用 DeepSeek。
 
-把这样一个问题交给 Fieldnote。它会检索学术数据库，沿引用关系追查论文，选读原文，再围绕研究问题组织报告。想知道某个实验结果从何而来，点击 HTML 正文中的引用就能看到 Agent 当时读到的材料。
+> 微调大模型时，研究者怎么决定哪些样本值得保留？如果把选择的粒度缩小到单个词元，方法会有什么变化？
 
-**支持用中文或英文提问，默认生成中文报告。** 检索论文无需密钥，生成报告需要调用 DeepSeek API。报告生成后可离线阅读。
+![在报告中打开 ssToken 的方法原文，加入待读，再从文献索引跳回正文](docs/reader.gif)
 
-![大模型微调数据选择的实际报告，左侧是章节目录，右上角可检索 45 篇参考文献](docs/report.png)
-
-*一次真实调研的阅读界面。这份报告分五章，依次介绍模型评分、强化学习微调、词元级选择、数据混合与近期研究热点。章节与引用数量随问题和预算变化。*
+在生成的报告中，点击 **ssToken** 旁的引用，就能读到作者如何解释公式中的权重。点「加入待读」保存论文，再跳回刚才读到的段落。[查看报告截图](docs/report.png)
 
 ## 快速开始
 
-使用 Python 3.10 或更高版本，建议在虚拟环境中安装。
+建议在 Python 3.10 或更高版本的虚拟环境中安装。
 
 ```bash
 git clone https://github.com/FallsRain/Fieldnote.git
 cd Fieldnote
 python -m pip install .
+fieldnote --out runs/attention
 ```
 
-### 检索论文，无需模型密钥
+### 先查一篇论文
 
-```bash
-fieldnote-search "graph neural networks" --combine --limit 5 --out runs/graphs
-fieldnote-search "graph neural networks" --source local --out runs/graphs
-fieldnote-search --metrics --out runs/graphs
+在新目录的 `fieldnote ›` 提示符下，依次输入下面几行。整个过程无需 DeepSeek 密钥。
+
+```text
+/search https://arxiv.org/abs/1706.03762
+/read 1
+/read 1 scaled dot-product
+/local 1706.03762
 ```
 
-第一条命令查询公开学术来源并保存到本地书架。第二条只检索该书架，无需联网。第三条查看缓存命中、未命中和模型用量。检索结果以 JSON 输出，便于查看来源或接入其他工具。
+第一行把《Attention Is All You Need》加入书架。第二行查看摘要。第三行在原文中定位缩放点积注意力，首次读取可能需要下载论文。第四行只查本地书架，断网也能用。在已有目录里，请按实际返回的 **@编号** 操作。
 
-按 DOI、会议或年份检索的示例见[检索指南](docs/search.md#中文速查)。也可以用 `python -m fieldnote.gateway` 代替 `fieldnote-search`。
+### 以这篇论文为起点调研
 
-### 使用 DeepSeek 生成调研报告
+在同一个提示符下直接输入问题。首次需要模型时，终端会隐藏密钥输入。也可以提前设置环境变量 `DEEPSEEK_API_KEY`。
 
-```bash
-python -m fieldnote "帮我调研大模型微调中的数据选择，介绍主要方法和近一年的研究热点。" --out runs/selection
+```text
+从 @1 开始，大家是怎么降低注意力计算成本的？介绍主要路线和最近的工作。
+/open
 ```
 
-看到提示后输入密钥，终端会隐藏输入内容。也可以提前设置环境变量 `DEEPSEEK_API_KEY`。默认按 **1 元人民币**控制模型调用的估算费用，实际扣费可能有所不同。
+报告先交代领域里有哪些研究问题，再逐篇解释方法和发现，最后介绍近期进展。点击引用，就能看到相应的摘要或原文片段。论文详情里有两个编号，**[n]** 表示该篇论文在本版报告中的次序，**@n** 是书架里的固定编号，追问时用后者。
 
-完成后，用浏览器打开 **`runs/selection/report.html`**，无需启动服务器。左侧目录可以跳转章节，文献索引支持按标题、会议、期刊或年份搜索。点击右上角的「打印 / PDF」即可打印或另存为 PDF。
+### 沿着上次的结果追问
 
-### 怎样核对一条结论
-
-假设报告提到，某种方法只用了更少的训练样本，准确率反而提高了。点击这句话旁边的引用，看看原文用了哪个数据集、跟谁比较、训练预算是否相同。若弹窗里只有摘要，可以沿论文链接打开实验章节，核对具体设置。
-
-### 沿着报告继续追问
-
-沿用同一输出目录，Agent 会接着使用已有书架、研究笔记和上一版回答。
-
-```bash
-python -m fieldnote "哪些方法能细化到单个 token？结合原论文的公式，分别解释它们如何给 token 打分。" --out runs/selection --follow --budget 1.50
+```text
+/history
+/budget 1.50
+其中哪些方法保留了精确注意力？结合公式解释算法是怎么实现的。
+/open 2
+/quit
 ```
 
-追问结果另存为 `report-2.html` 和 `report-2.md`，首稿仍然保留。这里的 1.50 元**包含之前的估算用量**。如果首轮已用 0.90 元，这次约有 0.60 元可用。
+追问会沿用书架、研究笔记和上一版回答，结果另存为 `report-2.html` 和 `report-2.md`。第一版仍可通过 `/open 1` 打开。
 
-## 调研过程
+默认预算是 **1 元人民币**，按工作目录累计估算模型用量。如果首轮已用 0.90 元，输入 `/budget 1.50` 后还剩约 0.60 元可用。实际扣费以服务商为准。
 
-| 阶段 | Agent 做什么 |
+下次运行 `fieldnote --out runs/attention` 就能回到这个目录。输入 `/resume` 续跑未完成的任务，`/help` 查看命令。换主题时请换一个目录，每个目录同时只运行一个任务。
+
+## 阅读与导出
+
+| 入口 | 可以做什么 |
 | --- | --- |
-| 探索领域 | 用不同术语检索，按标题和可用摘要初筛，再追查代表作引用了谁、后续又有哪些工作引用它。 |
-| 补查遗漏 | 从综述目录和分类段落中找出陌生术语与遗漏的研究路线。补查得到的论文重新进入初筛。 |
-| 定点阅读 | 按章节和关键词定位方法、公式与算法，也可按页提取 PDF 表格。写作中遇到细节问题还能回查原文。 |
-| 更新笔记 | 随着阅读深入，修订对领域的认识。后续检索、提纲和追问会参考笔记，正文引用仍指向实际取回的材料。 |
-| 组织报告 | 先解释基础问题和主要思路，再展开各项工作的动机、方法与发现，最后看近期研究出现了哪些变化。 |
+| 正文引用 | 查看本处引用的材料，切换到同一篇论文的其他片段，或打开论文主页和 PDF。 |
+| 文献索引 | 按章节、标题、会议、年份或书架编号筛选。点击章号可以回到该章第一次讨论这篇论文的位置。 |
+| 待读 | 阅读时标记论文。点击「待读」，再点「导出 RIS」，即可将当前筛选结果导入 Zotero。刷新或关闭页面前请先导出。 |
+| 打印 / PDF | 打印报告或另存为 PDF，包含完整参考文献。 |
 
-可用来源包括 Semantic Scholar、arXiv、Hugging Face Papers、OpenAlex、Crossref、DBLP、OpenReview，以及 ACL Anthology、CVF、PMLR 的会议论文目录。检索服务的可用性、全文访问条件和剩余预算都会影响最终覆盖范围。
+RIS 使用书架中已有的题录信息。导入后可补齐缺失的作者和发表记录。核对关键结果时，可以从引用片段回到论文的实验设置和原始表格。
 
-## 使用说明
-
-```bash
-python -m fieldnote --help
-```
-
-| 参数 | 默认值 | 用途 |
-| --- | --- | --- |
-| `--out` | `study` | 保存同一个调研问题和后续追问的工作目录 |
-| `--model` | `deepseek-flash` | 也可选择 `deepseek-v4-pro` |
-| `--budget` | `1.00` | 该任务累计估算费用上限，单位为人民币元 |
-| `--turns` | `24` | 本次运行允许的模型调用次数，包含初筛和写作 |
-| `--follow` | 关闭 | 在已有报告基础上追问 |
-| `--render N` | 关闭 | 离线重新排版第 N 版报告，不调用模型 |
-
-**中断后续跑**　使用原问题和原目录重新执行同一条命令。如果预算已耗尽，可提高累计上限。换研究主题时请换一个目录，同一目录只运行一个任务。
-
-**重新排版**　修改 [HTML 模板](fieldnote/report.html) 后，执行以下命令即可重新生成第一版阅读文件。程序会覆盖该版本的排版结果，保留模型原稿。
+## 在脚本里运行
 
 ```bash
-python -m fieldnote --out runs/selection --render 1
+# 只检索，输出 JSON，无需模型密钥
+fieldnote-search "graph neural networks" --combine --limit 5 --out runs/graphs
+fieldnote-search --metrics --out runs/graphs
+
+# 一次性生成报告并追问
+fieldnote "图神经网络怎样处理异配图？" --out runs/graphs
+fieldnote "对比这些方法的邻居聚合规则。" --out runs/graphs --follow --budget 1.50
+
+# 从原稿离线重新排版第一版报告
+fieldnote --out runs/graphs --render 1
 ```
+
+如果任务中途停止，用 `fieldnote --out runs/graphs --resume --budget 1.50` 继续。无人值守运行时请提前设置密钥环境变量。
+
+`--model` 默认为 `deepseek-flash`，也可以选 `deepseek-v4-pro`。`--turns` 控制本次运行允许的模型调用次数，默认 24 次，包含初筛与写作。按会议、年份、标识符检索及 Python 用法见[检索指南](docs/search.md#中文速查)。
+
+## Agent 怎么调研
+
+1. **找出领域用语。** 从不同角度检索，按原始问题筛选题录和摘要，再追查代表作的参考文献和后续工作。
+2. **补查遗漏。** 阅读综述的目录与分类段落，寻找此前没搜到的术语和研究方向，随阅读结果修订笔记。
+3. **读到方法和实验。** 按章节或关键词定位公式、算法和实验，也可以按页提取 PDF 表格。写作期间还能回查原文。
+4. **生成阅读版。** 将论文编号与发表信息、原文片段和讨论位置对应起来，从同一份原稿导出 Markdown 和 HTML。
+
+可用来源包括 Semantic Scholar、arXiv、OpenAlex、Crossref、DBLP、OpenReview、Hugging Face Papers，以及 ACL Anthology、CVF、PMLR 的会议目录。覆盖范围受全文可用性与预算影响。
 
 <details>
-<summary><strong>输出目录里有哪些文件？</strong></summary>
+<summary><strong>工作目录与隐私</strong></summary>
 
-| 文件 | 用途 |
+| 文件 | 内容 |
 | --- | --- |
-| `report.html`、`report.md` | 阅读报告、查看引用和书目 |
-| `original.md` | 查看模型未经修改的输出，保留内部文献编号 |
-| `sources.md`、`screening.md` | 核对阅读位置和初筛理由 |
-| `research.md` | 查看本次生成的研究笔记，如有 |
-| `retrieval.jsonl`、`reads.log` | 查看各来源检索记录与原文缓存使用情况 |
-| `papers.json`、`citations.json`、`publications.json` | 查看论文题录、引用关系和发表信息 |
-| `session.json` | 续跑任务，查看模型调用、工具结果和费用估算 |
-| `papers/`、`notes/` | 复用本地缓存的论文和笔记 |
+| `report.html`、`report.md`、`original.md` | 离线阅读版、带引用的 Markdown 和模型原稿 |
+| `screening.md`、`sources.md`、`research.md` | 初筛理由、阅读位置和研究笔记（如有） |
+| `papers.json`、`citations.json`、`publications.json` | 书架、引用关系和发表记录 |
+| `session.json`、`retrieval.jsonl`、`reads.log` | 模型调用、费用估算、检索尝试和缓存活动 |
+| `papers/`、`notes/` | 缓存的正文、PDF 和 Agent 笔记 |
+
+学术服务会收到检索词或论文标识符。生成报告时，DeepSeek 会收到问题、笔记和检索材料。请妥善保管工作目录和密钥，分享 HTML 前检查其中的原文片段。
 
 </details>
 
-## 分享报告之前
-
-- **核对重要结论。** 引用能帮你找到相关材料。关键数字、公式和发表信息仍需对照原文，尤其要注意 PDF 表格提取时可能出现的列错位。
-- **了解调研范围。** 进入初筛、读过正文片段、最终被引用是三个不同阶段。近期热点由本次检索到的工作归纳得出，不能视为全领域热度排名。
-- **保护私人信息。** DeepSeek 会收到问题、笔记和检索材料，学术服务会收到检索词和论文标识。HTML 可能包含原文片段，分享之前请检查内容。请勿公开会话文件或密钥。
-
 ## 开发与测试
 
-在仓库根目录运行离线测试。测试使用临时书架和模拟 API 响应，无需密钥。
+在仓库根目录运行 `python -m unittest discover -s tests -v`。离线测试使用临时书架和模拟模型响应，无需密钥。
 
-```bash
-python -m unittest discover -s tests -v
-```
-
-阅读源码可以从 [Agent 主循环](fieldnote/agent.py)、[综述与研究记忆](fieldnote/research.py)、[原文阅读](fieldnote/reader.py) 或 [报告写作](fieldnote/writing.py) 开始。
+[交互入口](fieldnote/console.py) · [Agent 主循环](fieldnote/agent.py) · [研究笔记](fieldnote/research.py) · [原文阅读](fieldnote/reader.py) · [报告写作](fieldnote/writing.py) · [HTML 模板](fieldnote/report.html)

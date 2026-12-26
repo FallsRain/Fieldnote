@@ -34,3 +34,7 @@ sources*.md
 screening*.md
 outline*.json
 unfinished.md
+report*.md.tmp
+session*.json.tmp
+fieldnote*.ris
+examples/selection.html
