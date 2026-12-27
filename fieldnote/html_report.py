@@ -54,9 +54,6 @@ def write_html(path, body, ids, lib, locations, excerpts):
     article = body.rsplit("\n\n## 参考文献\n\n", 1)[0] if ids else body
     doc = BeautifulSoup(md.render(article), "html.parser")
     title = doc.h1.extract().get_text() if doc.h1 else "学术调研报告"
-    # Estimate reading time before adding citation labels and the bibliography.
-    words = re.findall(r"[\u3400-\u9fff]|[A-Za-z0-9]+", doc.get_text(" "))
-    minutes = max(1, round(len(words) / 320))
     nav = []
     for i, h in enumerate(doc.select("h2"), 1):
         h["id"] = f"part-{i}"
@@ -116,8 +113,12 @@ def write_html(path, body, ids, lib, locations, excerpts):
                 bundle.append("、")
             bundle.append(a.extract())
     refs = []
+    years = set()
     for n, k in enumerate(ids, 1):
         p = lib.papers[k]
+        year = str((p.get("publication") or {}).get("year") or p.get("year") or "")
+        if re.fullmatch(r"[12][0-9]{3}", year):
+            years.add(year)
         pdf = "https://arxiv.org/pdf/" + arxiv_id(p) if p.get("arxiv") else p.get("pdf")
         links = external(link(p), "论文主页") + external(pdf, "PDF")
         links += external(p.get("publication", {}).get("url"), "发表记录")
@@ -141,13 +142,22 @@ def write_html(path, body, ids, lib, locations, excerpts):
             f'<div class="mentions"></div>'
             f'{passages}<details><summary>查看摘要</summary><p lang="en">{escape(clean(p.get("abstract")) or "未获取摘要")}</p></details></li>'
         )
+    summary = []
+    if nav:
+        summary.append(f"<span>{len(nav)} 章</span>")
+    if ids:
+        summary.append(f'<a href="#library">{len(ids)} 篇参考文献</a>')
+    if years:
+        span = min(years) if len(years) == 1 else f"{min(years)}–{max(years)}"
+        summary.append(f"<span>文献年份 {span}</span>")
     heading = escape(title)
-    main, sep, sub = title.partition("：")
-    if sep and main and sub:
-        heading = f'{escape(main)}<span>{escape(sub)}</span>'
-    values = dict(title=escape(title), heading=heading, article=str(doc), minutes=str(minutes),
-                  nav="".join(nav), count=str(len(ids)),
-                  sections=str(len(nav)), refs="".join(refs))
+    main, sep, subtitle = title.partition("：")
+    if sep and main and subtitle:
+        heading = f'{escape(main)}<span class="subtitle"><span>：</span>{escape(subtitle)}</span>'
+    values = dict(
+        title=escape(title), heading=heading, summary="".join(summary), article=str(doc),
+        nav="".join(nav), count=str(len(ids)), refs="".join(refs),
+    )
     values["wordmark"] = Path(__file__).with_name("wordmark.svg").read_text("utf8")
     template = Path(__file__).with_name("report.html").read_text("utf8")
     path.write_text(re.sub(r"{{(\w+)}}", lambda m: values[m[1]], template), "utf8")

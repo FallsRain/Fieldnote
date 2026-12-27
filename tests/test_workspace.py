@@ -160,6 +160,9 @@ class WorkspaceTests(unittest.TestCase):
         path, ids = export_report(self.root)
         self.assertEqual(ids, ["2", "1"])
         doc = BeautifulSoup(path.read_text("utf8"), "html.parser")
+        self.assertIn("文献年份 2022–2024", doc.select_one(".summary").get_text())
+        self.assertEqual(doc.select_one(".summary a")["href"], "#library")
+        self.assertEqual(doc.select_one(".summary a").get_text(), "2 篇参考文献")
         self.assertEqual([a["data-source"] for a in doc.select("a.cite")], ["1", "0", "2"])
         for cite in doc.select("a.cite"):
             paper = doc.select_one(cite["href"])

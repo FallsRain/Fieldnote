@@ -76,6 +76,7 @@ Run `fieldnote --out runs/attention` to return to this workspace. Use `/resume` 
 | In the offline report | What you can do |
 | --- | --- |
 | Contents | Expand a chapter to jump to a subsection. Collapse the sidebar to focus on the text. |
+| Chapter references | Click the paper count beside a chapter heading to see the papers it cites. Use the return link above the list to resume reading. |
 | Search | Press **Ctrl K** or **⌘ K** to find a section, passage or paper. Use the arrow keys and Enter to jump to a match. |
 | Aa | Adjust the font size and typeface. Choose light, paper or dark mode. |
 | Inline citation | Inspect the passage, switch to another excerpt, or open the publisher or PDF link. |
