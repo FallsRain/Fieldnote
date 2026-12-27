@@ -54,6 +54,9 @@ def write_html(path, body, ids, lib, locations, excerpts):
     article = body.rsplit("\n\n## 参考文献\n\n", 1)[0] if ids else body
     doc = BeautifulSoup(md.render(article), "html.parser")
     title = doc.h1.extract().get_text() if doc.h1 else "学术调研报告"
+    # Estimate reading time before adding citation labels and the bibliography.
+    words = re.findall(r"[\u3400-\u9fff]|[A-Za-z0-9]+", doc.get_text(" "))
+    minutes = max(1, round(len(words) / 320))
     nav = []
     for i, h in enumerate(doc.select("h2"), 1):
         h["id"] = f"part-{i}"
@@ -129,8 +132,11 @@ def write_html(path, body, ids, lib, locations, excerpts):
         )
         refs.append(
             f'<li id="ref-{n}" data-ris="{escape(ris(p))}">'
-            f'<button class="save" aria-pressed="false">＋ 加入待读</button>'
-            f'<div class="meta">[{n}]　{escape(label(p))}　/　{level}　/　书架 @{escape(k)}</div>'
+            '<button class="save" aria-pressed="false">'
+            '<svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg>'
+            '<span>加入待读</span></button>'
+            f'<div class="meta"><span>[{n}]　{escape(label(p))}</span> '
+            f'<span class="type">{level}</span> <span class="shelf">书架 @{escape(k)}</span></div>'
             f'<h3>{escape(clean(p["title"]))}</h3><div class="links">{links}</div>'
             f'<div class="mentions"></div>'
             f'{passages}<details><summary>查看摘要</summary><p lang="en">{escape(clean(p.get("abstract")) or "未获取摘要")}</p></details></li>'
@@ -139,7 +145,8 @@ def write_html(path, body, ids, lib, locations, excerpts):
     main, sep, sub = title.partition("：")
     if sep and main and sub:
         heading = f'{escape(main)}<span>{escape(sub)}</span>'
-    values = dict(title=escape(title), heading=heading, article=str(doc), nav="".join(nav), count=str(len(ids)),
+    values = dict(title=escape(title), heading=heading, article=str(doc), minutes=str(minutes),
+                  nav="".join(nav), count=str(len(ids)),
                   sections=str(len(nav)), refs="".join(refs))
     values["wordmark"] = Path(__file__).with_name("wordmark.svg").read_text("utf8")
     template = Path(__file__).with_name("report.html").read_text("utf8")

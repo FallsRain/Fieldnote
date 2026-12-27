@@ -2,6 +2,7 @@
 
 import getpass
 import math
+import os
 import sys
 import webbrowser
 from pathlib import Path
@@ -14,23 +15,35 @@ from .publication import label
 from .reader import read
 from .workspace import completed, selected, session, suffix
 
-HELP = """直接输入问题开始调研，已有报告时自动追问。用 @编号 指定书架上的论文。
-  /search 英文关键词、DOI 或 arXiv 链接     检索并加入书架
-  /local 关键词或标识符                     只查本地书架
-  /read 12                                查看 @12 的摘要和链接
-  /read 12 loss function                  在原文中找词，必要时下载
-  /history                                查看各版问题、进度和估算用量
-  /open [版本号]                           用浏览器打开报告，默认最新版
-  /resume                                 继续未完成的问题
-  /budget 1.50                            设置会话的累计上限（元）
-  /help · /quit                           查看帮助 · 退出"""
+HELP = """
+  检索与阅读
+    /search attention        检索关键词、DOI 或 arXiv 链接
+    /local attention         在本地书架中查找
+    /read 12                 查看 @12 的摘要和链接
+    /read 12 loss function   在原文中定位关键词
+
+  报告与会话
+    /open                    打开最新版报告，用 /open 1 查看第一版
+    /history                 查看历次提问和累计费用
+    /resume                  继续未完成的调研
+    /budget 1.50             设置累计预算（元）
+    /quit                    退出"""
+
+
+def accent(text):
+    """Use the terminal's own teal in interactive sessions."""
+    if not sys.stdout.isatty() or "NO_COLOR" in os.environ or os.environ.get("TERM") == "dumb":
+        return text
+    if os.name == "nt" and not (os.environ.get("WT_SESSION") or os.environ.get("TERM")):
+        return text
+    return f"\033[1;36m{text}\033[0m"
 
 
 def status(root, budget, history=False):
     n = completed(root)
     pending = session(root, n + 1)
     last = pending or session(root, n)
-    print(f"  {root}  ·  {n} 份报告  ·  估算 {spend(last)} / ¥{budget:.2f}")
+    print(f"  {root}   ·   {n} 份报告   ·   估算 {spend(last)} / ¥{budget:.2f}")
     if history:
         for v in range(1, n + 1):
             row = session(root, v)
@@ -45,9 +58,9 @@ def lookup(root, query, local):
     print("  " + "  ·  ".join(f"{s['source']} {s['count'] or s['status']}" for s in batch["steps"]))
     for item in batch["results"]:
         k = item["id"]
-        print(f"  @{k}  {item['title']}  ·  {label(lib.papers[k])}")
+        print(f"\n  {accent('@' + k)}  {item['title']}\n      {label(lib.papers[k])}")
     if batch["results"]:
-        print("  /read 编号 查看摘要，或在问题中用 @编号 指定论文。")
+        print("\n  /read 编号 查看摘要，或在问题中用 @编号 指定论文。")
     else:
         print("  未取回匹配论文。可试试英文关键词或论文标识符。")
 
@@ -114,13 +127,15 @@ def research(args, question=None, *, follow=False, key=None):
 def interact(args):
     root = Path(args.out)
     key = None
-    print("\n  Fieldnote   /   学术调研\n")
+    print(f"\n  Fieldnote{accent('*')}    学术调研")
+    print("  " + "─" * 48)
     status(root, args.budget)
-    print("  输入问题开始调研或追问。免密钥检索可试 /search graph learning")
-    print("  /local 查书架   /history 历史   /open 打开报告   /help 帮助   /quit 退出")
+    print("\n  直接提问开始调研，或用 @编号 追问一篇论文。")
+    print(f"  {accent('/search')} 检索   {accent('/read')} 阅读   {accent('/open')} 报告   "
+          f"{accent('/help')} 帮助   /quit 退出")
     while True:
         try:
-            line = input("\nfieldnote › ").strip()
+            line = input("\n  " + accent("fieldnote ›") + " ").strip()
         except (EOFError, KeyboardInterrupt):
             print()
             return
